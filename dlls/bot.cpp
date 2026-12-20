@@ -3911,6 +3911,9 @@ void CBot::LookForNewTasks()
 	entvars_t* pEntitypev;
 
 	float fDistance = 0.0f;
+
+	float fNearestScientistDist = 0.0f;
+
 	float fNearestBuildableDist = 0.0f;
 	float fNearestAmmoDispDist = 0.0f;
 	float fNearestWeldableDist = 0.0f;
@@ -3920,6 +3923,7 @@ void CBot::LookForNewTasks()
 	float fNearestPickupEntityDist = 0.0f;
 	float fNearestHiveDist = 0.0f;
 	float fNearestResourceFountainDist = 0.0f;
+
 	float fNearestHEVchargerDist = 0.0f;
 	float fNearestHealthchargerDist = 0.0f;
 	float fNearestButtonDist = 0.0f;
@@ -4214,8 +4218,9 @@ void CBot::LookForNewTasks()
 					// Only target enemy scientists (different team) that are alive
 					if (iSciTeam != iBotTeam && EntityIsAlive(pEntity))
 					{
-						if (!pNearestScientist || fDistance < fNearestPickupEntityDist)
+						if (!pNearestScientist || fDistance < fNearestScientistDist)
 						{
+							fNearestScientistDist = fDistance;
 							pNearestScientist = pEntity;
 						}
 					}
@@ -5334,13 +5339,38 @@ void CBot::LookForNewTasks()
 		// SI core gameplay: steal enemy scientists and bring them to own GMan (info_administrator)
 		// Also: use health/armour chargers, pick up weapons - [APG]RoboCop[CL]
 
-		// If carrying a scientist or resource, find our team's GMan to deliver it
+		// If carrying a scientist or resource, take it to our own team's GMan
 		if (m_iSICarryType == SI_CARRY_SCI || m_iSICarryType == SI_CARRY_RSRC)
 		{
-			// Find our team's GMan (info_administrator) waypoint — uses W_FL_BARNEY_POINT
-			// Team-specific: bot delivers to its OWN team's GMan
 			const int iBotTeam = GetTeam();
-			const int iGmanWpt = WaypointFindNearestGoal(pev->origin, m_pEdict, 8192.0f, iBotTeam, W_FL_BARNEY_POINT, &m_FailedGoals);
+
+			edict_t* pGman = nullptr;
+			edict_t* pNearestGman = nullptr;
+			float fNearestGmanDist = 0.0f;
+
+			while ((pGman = UTIL_FindEntityByClassname(pGman, "info_administrator")) != nullptr)
+			{
+				// deliver to ours, not theirs
+				if (UTIL_GetTeam(pGman) != iBotTeam)
+					continue;
+
+				if (const float fDist = DistanceFromEdict(pGman);
+					pNearestGman == nullptr || fDist < fNearestGmanDist)
+				{
+					pNearestGman = pGman;
+					fNearestGmanDist = fDist;
+				}
+			}
+
+			int iGmanWpt = -1;
+
+			if (pNearestGman != nullptr)
+				iGmanWpt = WaypointFindNearest(pNearestGman, 512.0f, iBotTeam);
+
+			// No administrator entity, or none with a waypoint near enough: fall
+			// back to a hand-flagged GMan waypoint if the map has one
+			if (iGmanWpt == -1)
+				iGmanWpt = WaypointFindNearestGoal(pev->origin, m_pEdict, 8192.0f, iBotTeam, W_FL_BARNEY_POINT, &m_FailedGoals);
 
 			if (iGmanWpt != -1 && m_iCurrentWaypointIndex != iGmanWpt)
 			{
@@ -5373,7 +5403,7 @@ void CBot::LookForNewTasks()
 		// Found an enemy scientist nearby — go steal it with briefcase
 		if (pNearestScientist)
 		{
-			m_fNextUseScientist = gpGlobals->time + RANDOM_FLOAT(10.0f, 20.0f);
+			// No m_fNextUseScientist cooldown here: it also gates spotting and would blind the bot - [APG]RoboCop[CL]
 
 			// Navigate to the scientist — combat system handles briefcase attack
 			AddTask(CBotTask(BOT_TASK_FIND_PATH, iNewScheduleId, pNearestScientist));
@@ -9332,7 +9362,12 @@ bool CBot::IsEnemy(edict_t* pEntity)
 		return false; // can't shoot self...!
 
 	if (pEntity->v.takedamage == DAMAGE_NO)
-		return false; // can't shoot it...
+	{
+		// A Science and Industry scientist is knocked out with the briefcase, not damaged, so it
+		// can be DAMAGE_NO. Let it through to the MOD_SI case below - [APG]RoboCop[CL]
+		if (!gBotGlobals.IsMod(MOD_SI) || !FStrEq(STRING(pEntity->v.classname), "monster_scientist"))
+			return false; // can't shoot it...
+	}
 
 	if (pEntity->v.effects & EF_NODRAW)
 		return false; // can't see it
@@ -9718,7 +9753,7 @@ bool CBot::IsEnemy(edict_t* pEntity)
 				return false;
 
 			const int bot_team = GetTeam();
-			const int sci_team = pEntity->v.team - 1;
+			const int sci_team = pEntity->v.team; // 0-based, see UTIL_GetTeam()
 
 			// Enemy scientists are targets (bot will use briefcase via weapon selection)
 			return sci_team >= 0 && sci_team != bot_team;
@@ -9729,7 +9764,7 @@ bool CBot::IsEnemy(edict_t* pEntity)
 		{
 			// Only attack breakables belonging to the enemy team
 			const int bot_team = GetTeam();
-			const int ent_team = pEntity->v.team - 1;
+			const int ent_team = pEntity->v.team; // 0-based, see UTIL_GetTeam()
 
 			if (ent_team >= 0 && ent_team != bot_team)
 				return BotFunc_BreakableIsEnemy(pEntity, m_pEdict);
