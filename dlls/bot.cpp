@@ -16856,6 +16856,9 @@ void CBot::workEnemyCosts(edict_t* pEntity, const Vector& vOrigin, const float f
 			enemyState = 2; // inanimate
 	}
 
+	// Costs build up across every threat, so recompute the minimum over the whole grid - [APG]RoboCop[CL]
+	m_fLowestEnemyCost = 99999.0f;
+
 	for (int x = 0; x < BOT_COST_BUCKETS; x++)
 	{
 		const int posx = x - mid;
@@ -16864,18 +16867,24 @@ void CBot::workEnemyCosts(edict_t* pEntity, const Vector& vOrigin, const float f
 		{
 			const int posy = y - mid;
 
-			float fCost = fRangeCosts[x][y];
+			// Where this bucket is in the world (z offset 0, since it's added to pev->origin)
+			const Vector vBucket = pev->origin + Vector(
+				static_cast<float>(posx) * BOT_COST_RANGE,
+				static_cast<float>(posy) * BOT_COST_RANGE, 0.0f);
 
-			fCost += m_GASurvival->get(enemyState) / (fDistance * fDistance) * (pEntity->v.size.Length() / pev->size.Length());
+			// How exposed this bucket is to THIS threat
+			const float fBucketDist = std::max(1.0f, (vBucket - vOrigin).Length2D());
+
+			const float fCost = fRangeCosts[x][y] +
+				m_GASurvival->get(static_cast<unsigned>(enemyState)) / (fBucketDist * fBucketDist) *
+				(pEntity->v.size.Length() / pev->size.Length());
 
 			fRangeCosts[x][y] = fCost;
 
 			if (fCost < m_fLowestEnemyCost)
 			{
-				Vector pos = Vector(static_cast<float>(posx) * BOT_COST_RANGE, static_cast<float>(posy) * BOT_COST_RANGE, pev->origin.z);
-
 				m_fLowestEnemyCost = fCost;
-				m_vLowestEnemyCostVec = pev->origin + pos;
+				m_vLowestEnemyCostVec = vBucket;
 			}
 		}
 	}
