@@ -1092,9 +1092,6 @@ public:
 	}
 
 private:
-	// Current Task ID
-	eBotTask	m_Task;
-
 	//////////////////////
 	// task variables
 	//
@@ -1111,6 +1108,9 @@ private:
 	eScheduleDesc m_iScheduleDescription;
 	//
 	/////////////////////////////////////
+
+	// Current Task ID, beside the other one-byte fields to save padding - [APG]RoboCop[CL]
+	eBotTask	m_Task;
 
 	/////////////////////////////////////
 	// Path to task has been determined?
@@ -2489,8 +2489,8 @@ private:
 	MyEHandle m_pLeader;
 	dataStack<MyEHandle> m_theSquad;
 
-	eSquadForm m_theDesiredFormation;
 	float m_fDesiredSpread;
+	eSquadForm m_theDesiredFormation;
 	bool bCanFire;
 
 	eCombatType m_CombatType;
@@ -5571,7 +5571,7 @@ public:
 		return m_pEntity;
 	}
 
-	bool operator == (CStructure pStruct) const
+	bool operator == (const CStructure& pStruct) const
 	{
 		return m_pEntity == pStruct.GetEntity();
 	}

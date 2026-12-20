@@ -2014,7 +2014,7 @@ void WaypointRemovePath(CClient* pClient, const int cmd)
 	}
 }
 
-bool WaypointReachable(Vector v_src, Vector v_dest, const bool bDistCheck)
+bool WaypointReachable(const Vector& v_src, const Vector& v_dest, const bool bDistCheck)
 {
 	TraceResult tr;
 

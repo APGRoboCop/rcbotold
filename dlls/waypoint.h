@@ -603,7 +603,7 @@ void WaypointCreatePath(CClient* pClient, int cmd);
 void WaypointRemovePath(CClient* pClient, int cmd);
 bool WaypointLoad(edict_t* pEntity);
 bool WaypointSave(bool bVisibilityMade, const CWaypointConversion* theConverter = nullptr);
-bool WaypointReachable(Vector v_src, Vector v_dest, bool bDistCheck = true);
+bool WaypointReachable(const Vector& v_src, const Vector& v_dest, bool bDistCheck = true);
 int  WaypointFindReachable(const edict_t* pEntity, float range, int team);
 void WaypointPrintInfo(edict_t* pEntity);
 //void WaypointThink();
@@ -617,5 +617,5 @@ int WaypointAddOrigin(const Vector& vOrigin, int iFlags, edict_t* pEntity, bool 
 void AutoWaypoint(); //TODO: Not implemented yet [APG]RoboCop[CL]
 Vector BotNavigate_ScanFOV(CBot* pBot);
 edict_t* PlayerNearVector(const Vector& vOrigin, float fRange);
-bool CheckLift(CBot* pBot, Vector vCheckOrigin, const Vector& vCheckToOrigin);
+bool CheckLift(CBot* pBot, const Vector& vCheckOrigin, const Vector& vCheckToOrigin);
 #endif // WAYPOINT_H

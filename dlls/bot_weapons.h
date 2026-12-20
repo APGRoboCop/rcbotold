@@ -457,14 +457,13 @@ typedef struct
 
 	bool m_bHasPrimaryFire;
 	bool m_bHasSecondaryFire;
+	bool m_bIsMelee;
 
 	float m_fPrimMinRange;
 	float m_fPrimMaxRange;
 
 	float m_fSecMinRange;
 	float m_fSecMaxRange;
-
-	bool m_bIsMelee;
 
 	int m_iModId;
 	int m_iPriority;

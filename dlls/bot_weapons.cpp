@@ -111,7 +111,7 @@ namespace
 	{
 		TSWeapon id;
 		TSWeaponClass cls;
-		int weight;
+		std::uint8_t weight;
 		bool automatic;
 		float recoil; // degrees of view kick per shot
 		float cycle;  // seconds between shots

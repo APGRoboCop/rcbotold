@@ -1934,7 +1934,7 @@ Vector BotNavigate_ScanFOV(CBot* pBot)
 	return vPosition;
 }
 
-bool CheckLift(CBot* pBot, Vector vCheckOrigin, const Vector& vCheckToOrigin)
+bool CheckLift(CBot* pBot, const Vector& vCheckOrigin, const Vector& vCheckToOrigin)
 {
 	TraceResult tr;
 
