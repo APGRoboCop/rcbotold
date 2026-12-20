@@ -1604,12 +1604,8 @@ void CBot::SpawnInit(const bool bInit)
 
 		m_fChatMessageTime = gpGlobals->time + RANDOM_FLOAT(10, 20);//Use RANDOM_FLOAT instead? [APG]RoboCop[CL]
 
-		if (gBotGlobals.IsMod(MOD_BG) || gBotGlobals.IsMod(MOD_AHL))
+		if (gBotGlobals.IsMod(MOD_BG))
 		{
-			// Sync the bot's internal max-speed to whatever the mod set on pev->maxspeed.
-			// AHL changes maxspeed for stunt-dive / sprint states; without this sync
-			// the bot moves out-of-step with what the engine expects and produces
-			// jittery / speedhack-looking movement on the client. [APG]RoboCop[CL]
 			if (pev && pev->maxspeed > m_fMaxSpeed)
 				m_fMaxSpeed = pev->maxspeed;
 		}
