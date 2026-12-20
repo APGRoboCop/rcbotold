@@ -21,7 +21,7 @@ Supported Mods
 RCBot versions
 --------------
 
-V 1.51-beta13
+V 1.51-beta14
 ---------
 
 * added: Enhanced performance and stability
