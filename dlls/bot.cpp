@@ -1859,7 +1859,6 @@ void CBot::SpawnInit(const bool bInit)
 	//m_bGotEnemyPath = false;
 
 	m_fLastCallRunPlayerMove = 0.0f;
-	m_fMsecRemainder = 0.0f;
 
 	m_pPickupEntity = nullptr;
 
