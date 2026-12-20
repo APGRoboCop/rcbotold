@@ -97,6 +97,7 @@ V 1.51-beta14
 * changed: Fixed "users adduser" and "removeuser" usage messages
 * changed: Give bots a fallback name when the profile name is empty
 * changed: Overhaul TS 3.0 weapon handling
+* changed: Give bots a fallback name when the profile name is empty
 
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
 * TODO: To allow the Onos to be more aggressive and devour humans, Gorges to properly attack structures, and to allow Skulks to pounce attack

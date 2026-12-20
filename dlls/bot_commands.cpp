@@ -2096,7 +2096,17 @@ eBotCvarState BotFunc_AddBot(CClient* pClient, const char* arg1, const char* arg
 	(*g_engfuncs.pfnSetClientKeyValue)(index, sInfoBuffer, "_ah", "0");
 	(*g_engfuncs.pfnSetClientKeyValue)(index, sInfoBuffer, "dm", "0");
 	(*g_engfuncs.pfnSetClientKeyValue)(index, sInfoBuffer, "tracker", "0");
-	//(*g_engfuncs.pfnSetClientKeyValue)(index, sInfoBuffer, "name", gBotGlobals.m_Bots[iBotIndex].m_Profile.m_szBotName);
+
+	// No profile name (the name list failed to load or ran out): name the bot after its
+	// client index so it never shows as "unnamed" - [APG]RoboCop[CL]
+	const char* szCurrentName = STRING(pEdict->v.netname);
+
+	if (!szCurrentName || szCurrentName[0] == '\0')
+	{
+		char szFallbackName[32];
+		snprintf(szFallbackName, sizeof(szFallbackName), "RCBot%d", index);
+		(*g_engfuncs.pfnSetClientKeyValue)(index, sInfoBuffer, "name", szFallbackName);
+	}
 
 	if (c_skin)
 	{
