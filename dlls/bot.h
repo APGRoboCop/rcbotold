@@ -3827,7 +3827,11 @@ public:
 		Init();
 	}
 
-	CBot(edict_t* newpEdict)
+	// Delegates so it gets Init() as well. On its own it left every member but
+	// the edict uninitialised - PVS named m_iRespawnState, but it was all of
+	// them. Nothing calls it today (bots live in gBotGlobals.m_Bots[], which
+	// uses the default constructor), so this only defuses it. [APG]RoboCop[CL]
+	explicit CBot(edict_t* newpEdict) : CBot()
 	{
 		SetEdict(newpEdict);
 	}
