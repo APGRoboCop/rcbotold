@@ -1469,7 +1469,7 @@ void CWaypointCommand::showHelp(edict_t* pEntity)
 	BotMessage(pEntity, 0, "\"waypoint setteam <1-4|clear>\" (assign/clear team on nearest waypoint)");
 }
 
-eBotCvarState CWaypointCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CWaypointCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (pClient == nullptr)
 	{

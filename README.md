@@ -87,6 +87,8 @@ V 1.51-beta13
 * changed: Removed the legacy dataArray helper
 * changed: Replaced magic number '36' with TSWeapon::KungFu
 * changed: CBotMenu non-copyable and add Reset()
+* changed: Comment out unused parameters in bot command handlers
+* changed: Fixed "users adduser" and "removeuser" usage messages
 
 * TODO: To prevent bots in TS v3.0 on firing empty rounds and lying proning on floors - maybe allow them to instantly switch weapons?
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
