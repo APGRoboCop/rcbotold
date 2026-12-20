@@ -137,12 +137,15 @@ public:
 		//std::memset(m_Menus,0,sizeof(CBotMenuItem)*10);
 	}
 
-	//CBotMenu& operator=(const CBotMenu& other) = delete;
+	CBotMenu(const CBotMenu& other) = delete;
+	CBotMenu& operator=(const CBotMenu& other) = delete;
 
 	void DestroyMenu() const;
 	void InitMenu();
 
 	CBotMenu(const char* szCaption);
+
+	void Reset(const char* szCaption);
 
 	void AddExitMenuItem(const int iMenuNum)
 	{

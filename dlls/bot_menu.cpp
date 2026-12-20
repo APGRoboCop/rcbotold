@@ -64,7 +64,7 @@ void SetupMenus()
 {
 	// menu type = BOT_MENU_WAYPOINT_MAIN
 	// give this menu the title "waypoint menu"
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_MAIN] = CBotMenu("Waypoint Menu");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_MAIN].Reset("Waypoint Menu");
 
 	// Add a menu item to ANOTHER menu so that it opens a new menu
 	// noticed the ampersand '&' and another menu giving the address of the menu
@@ -76,7 +76,7 @@ void SetupMenus()
 
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_MAIN].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_CONFIRM_DELETE] = CBotMenu("Clear All Waypoints?");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_CONFIRM_DELETE].Reset("Clear All Waypoints?");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_CONFIRM_DELETE].AddMenuItem(1, "Yes", BotMenu_Func_DeleteWaypoints);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_CONFIRM_DELETE].AddMenuItem(2, "No", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_MAIN]);
 
@@ -84,7 +84,7 @@ void SetupMenus()
 
 	if (gBotGlobals.IsNS())
 	{
-		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC] = CBotMenu("Team Specific");
+		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].Reset("Team Specific");
 		// Add a menu item to which calls a FUNCTION so that it calls the function when activated
 		// notice the name of the function you want to call is written here
 		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].AddMenuItem(1, "Marines", BotMenu_Func_Team_Waypoint);
@@ -92,7 +92,7 @@ void SetupMenus()
 	}
 	else
 	{
-		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC] = CBotMenu("Team Specific");
+		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].Reset("Team Specific");
 		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].AddMenuItem(1, "Team 1", BotMenu_Func_Team_Waypoint);
 		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].AddMenuItem(2, "Team 2", BotMenu_Func_Team_Waypoint);
 		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].AddMenuItem(3, "Team 3", BotMenu_Func_Team_Waypoint);
@@ -101,14 +101,14 @@ void SetupMenus()
 
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_TEAM_SPEC].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS] = CBotMenu("Give Flags");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].Reset("Give Flags");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].AddMenuItem(1, "Jump", BotMenu_Func_Jump_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].AddMenuItem(2, "Crouch-Jump", BotMenu_Func_CrouchJump_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].AddMenuItem(3, "Crouch", BotMenu_Func_Crouch_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].AddMenuItem(4, "More Flags", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2]);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2] = CBotMenu("Give More Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2].Reset("Give More Flags...");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2].AddMenuItem(1, "Lift Button", BotMenu_Func_Lift_Waypoint);
 
 	if (gBotGlobals.IsMod(MOD_TS))
@@ -121,7 +121,7 @@ void SetupMenus()
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2].AddMenuItem(4, "More Flags", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3]);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS2].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3] = CBotMenu("Give More Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3].Reset("Give More Flags...");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3].AddMenuItem(1, "Teleport", BotMenu_Func_Teleport_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3].AddMenuItem(2, "Tank", BotMenu_Func_Tank_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3].AddMenuItem(3, "Wait For Lift", BotMenu_Func_WaitLift_Waypoint);
@@ -129,7 +129,7 @@ void SetupMenus()
 
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS3].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS4] = CBotMenu("Give More Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS4].Reset("Give More Flags...");
 
 	if (gBotGlobals.IsMod(MOD_BG))
 		gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS4].AddMenuItem(1, "Capture Point", BotMenu_Func_EndLevel_Waypoint);
@@ -145,14 +145,14 @@ void SetupMenus()
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS4].AddMenuItem(4, "More Flags", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5]);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS4].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5] = CBotMenu("Give More Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].Reset("Give More Flags...");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].AddMenuItem(1, "Human Tower", BotMenu_Func_HumanTower_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].AddMenuItem(2, "Un-Reachable", BotMenu_Func_Unreachable_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].AddMenuItem(3, "Ladder", BotMenu_Func_Ladder_Waypoint);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].AddMenuItem(4, "More Flags", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS6]);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS5].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS6] = CBotMenu("More Waypoint Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS6].Reset("More Waypoint Flags...");
 
 	/*if (gBotGlobals.IsMod(MOD_TFC))
 	{
@@ -192,7 +192,7 @@ void SetupMenus()
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS6].AddMenuItem(4, "More Flags", &gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS7]);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS6].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS7] = CBotMenu("More Waypoint Flags...");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS7].Reset("More Waypoint Flags...");
 
 	//if (gBotGlobals.IsMod(MOD_TFC))
 	//	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS7].AddMenuItem(1, "Capture Point", BotMenu_Func_Barney_Waypoint);
@@ -216,13 +216,13 @@ void SetupMenus()
 
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_GIVE_FLAGS7].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS] = CBotMenu("Edit Paths");
+	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS].Reset("Edit Paths");
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS].AddMenuItem(1, "Remove All Paths", BotMenu_Func_Remove_All_Paths);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS].AddMenuItem(2, "Remove Paths TO", BotMenu_Func_Remove_Paths_To);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS].AddMenuItem(3, "Remove Paths FROM", BotMenu_Func_Remove_Paths_From);
 	gBotGlobals.m_Menus[BOT_MENU_WAYPOINT_EDIT_PATHS].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN] = CBotMenu("Bot Menu");
+	gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].Reset("Bot Menu");
 	gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].AddMenuItem(1, "Add random bot", BotMenu_Func_AddBot);
 	gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].AddMenuItem(2, "Kick random bot", BotMenu_Func_KickBot);
 	gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].AddExitMenuItem(5);
@@ -232,55 +232,55 @@ void SetupMenus()
 		gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].AddMenuItem(3, "Add bot to team", &gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM]);
 		gBotGlobals.m_Menus[BOT_MENU_BOT_MAIN].AddMenuItem(4, "Kick bot from team", &gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM]);
 
-		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM] = CBotMenu("Kick bot from team");
+		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM].Reset("Kick bot from team");
 		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM].AddMenuItem(1, "Marines", BotMenu_Func_KickBotFromTeam);
 		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM].AddMenuItem(2, "Aliens", BotMenu_Func_KickBotFromTeam);
 		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM].AddMenuItem(3, "Any Team", BotMenu_Func_KickBotFromTeam);
 		gBotGlobals.m_Menus[BOT_MENU_KICKBOT_TEAM].AddExitMenuItem(5);
 
-		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM] = CBotMenu("Add Bot to Team");
+		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM].Reset("Add Bot to Team");
 		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM].AddMenuItem(1, "Marines", BotMenu_Func_AddBotToTeam);
 		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM].AddMenuItem(2, "Aliens", BotMenu_Func_AddBotToTeam);
 		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM].AddMenuItem(3, "Auto Team", BotMenu_Func_AddBotToTeam);
 		gBotGlobals.m_Menus[BOT_MENU_BOT_ADDBOT_TEAM].AddExitMenuItem(5);
 	}
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD] = CBotMenu("Edit Squad");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD].Reset("Edit Squad");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD].AddMenuItem(1, "Edit Formation", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD].AddMenuItem(2, "Edit Member Spread", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD].AddMenuItem(3, "Edit Modes", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD].AddMenuItem(4, "More Options", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1] = CBotMenu("More Squad Options");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].Reset("More Squad Options");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].AddMenuItem(1, "Make Squad", BotFunc_MakeSquad);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].AddMenuItem(2, "Leave Squad", BotMenu_Func_Squad_Leave);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].AddMenuItem(3, "Remove Squad", BotMenu_Func_Squad_Remove);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].AddMenuItem(4, "Remove All Bot Squads", BotMenu_Func_Squad_RemoveAllBotSquads);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_OPTIONS1].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1] = CBotMenu("Squad Modes");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].Reset("Squad Modes");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].AddMenuItem(1, "Open/Hold Fire", BotMenu_Func_SquadMode1);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].AddMenuItem(2, "Keep Low/Stand up", BotMenu_Func_SquadMode1);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].AddMenuItem(3, "Stealth/Normal", BotMenu_Func_SquadMode1);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].AddMenuItem(4, "Return to formation", BotMenu_Func_SquadMode1);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_MODES1].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION] = CBotMenu("Squad Formation");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].Reset("Squad Formation");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].AddMenuItem(1, "Wedge", BotMenu_Func_Squad_Form);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].AddMenuItem(2, "Line", BotMenu_Func_Squad_Form);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].AddMenuItem(3, "Column", BotMenu_Func_Squad_Form);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].AddMenuItem(4, "More", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2] = CBotMenu("More Squad Formations");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].Reset("More Squad Formations");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].AddMenuItem(1, "Echelon Left", BotMenu_Func_Squad_Form2);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].AddMenuItem(2, "Echelon Right", BotMenu_Func_Squad_Form2);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].AddMenuItem(3, "Vee", BotMenu_Func_Squad_Form2);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].AddMenuItem(4, "Back", &gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION]);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_FORMATION2].AddExitMenuItem(5);
 
-	gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD] = CBotMenu("Squad Formation");
+	gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD].Reset("Squad Formation");
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD].AddMenuItem(1, "Wider", BotMenu_Func_Squad_Spread);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD].AddMenuItem(2, "Narrower", BotMenu_Func_Squad_Spread);
 	gBotGlobals.m_Menus[BOT_MENU_SQUAD_SPREAD].AddExitMenuItem(5);
@@ -310,6 +310,27 @@ CBotMenu::CBotMenu(const char* szCaption)
 		return;
 
 	m_szCaption = gBotGlobals.m_Strings.GetString(szCaption);
+}
+
+// SetupMenus() used to assign a temporary CBotMenu into each slot, which went
+// through the compiler-generated copy assignment - a shallow copy of a class
+// that owns raw pointers. It only worked because ~CBotMenu() frees nothing;
+// the moment anyone gave it a real destructor, every one of those lines would
+// have become a double-free. Items are only ever new'd by AddMenuItem() and
+// never shared between menus, so this menu owns them and frees them here.
+// [APG]RoboCop[CL]
+void CBotMenu::Reset(const char* szCaption)
+{
+	for (CBotMenuItem*& pItem : m_Menus)
+	{
+		delete pItem;
+		pItem = nullptr;
+	}
+
+	InitMenu();
+
+	if (szCaption && *szCaption)
+		m_szCaption = gBotGlobals.m_Strings.GetString(szCaption);
 }
 
 void CBotMenu::DestroyMenu() const
