@@ -6097,9 +6097,17 @@ bool CBot::UpdateVisibles()
 		m_bNearestRememberPointVisible = false;
 	}
 
+	// Players are checked on every vision update. The rolling sweep only reached each entity
+	// about once every five updates, so bots walked past enemies in plain view - [APG]RoboCop[CL]
+	const int iNumPlayers = gpGlobals->maxClients;
+	const int iChunkStart = std::max(m_iVisUpdateRevs, iNumPlayers + 1);
+	const int iChunkCount = std::max(0, iMax - iChunkStart + 1);
+
 	// search through the entities we want
-	for (int i = m_iVisUpdateRevs; i <= iMax; i++)
+	for (int iStep = 0; iStep < iNumPlayers + iChunkCount; iStep++)
 	{
+		const int i = iStep < iNumPlayers ? iStep + 1 : iChunkStart + (iStep - iNumPlayers);
+
 		edict_t* pEntity = INDEXENT(i);
 
 		if (!pEntity)
@@ -7046,7 +7054,14 @@ bool CBot::FInViewCone(Vector* pOrigin) const
 	//	return BotFunc_FInViewCone(pOrigin, m_pEdict);
 	//}
 
-	return DotProductFromOrigin(pOrigin) > 0.5f; // 60 degree field of view
+	// Cosine test: 0.5 is a 120 degree cone. Scaled by skill so sharper bots see a little
+	// wider; the least skilled keep the old 120 degrees - [APG]RoboCop[CL]
+	constexpr float fSkillRange = static_cast<float>(MAX_BOT_SKILL - MIN_BOT_SKILL);
+	const float fSkill = std::clamp((static_cast<float>(m_Profile.m_iSkill) - MIN_BOT_SKILL) / fSkillRange, 0.0f, 1.0f);
+
+	const float fDot = BOT_FOV_DOT_LOW_SKILL + (BOT_FOV_DOT_HIGH_SKILL - BOT_FOV_DOT_LOW_SKILL) * fSkill;
+
+	return DotProductFromOrigin(pOrigin) > fDot;
 }
 
 float CBot::DotProductFromOrigin(const Vector* pOrigin) const

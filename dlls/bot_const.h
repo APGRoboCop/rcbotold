@@ -1525,6 +1525,11 @@ constexpr int BOT_LOW_REP = 3;
 constexpr int BOT_HIGH_REP = 6;
 
 constexpr int BOT_VIEW_DISTANCE = 2048;
+
+// Cosine of a bot's view half-angle by skill; lower is wider (0.50 = 120 degrees, 0.40 = about 133).
+// Low skill matches the old fixed value, so this only ever widens the view - [APG]RoboCop[CL]
+constexpr float BOT_FOV_DOT_LOW_SKILL = 0.50f;
+constexpr float BOT_FOV_DOT_HIGH_SKILL = 0.40f;
 //#define BOT_DEFAULT_TURN_SPEED 10
 
 #define BOT_PROFILES_FOLDER "botprofiles"
