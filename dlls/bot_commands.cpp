@@ -92,7 +92,7 @@ void player(entvars_t* pev)
 #define strdup _strdup
 #endif
 
-eBotCvarState CMenuSelectCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CMenuSelectCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (pClient == nullptr)
 	{
@@ -120,7 +120,7 @@ eBotCvarState CMenuSelectCommand::action(CClient* pClient, const char* arg1, con
 	return BOT_CVAR_CONTINUE;
 }
 
-eBotCvarState CSetPassCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CSetPassCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	edict_t* pEdict;
 
@@ -139,7 +139,7 @@ eBotCvarState CSetPassCommand::action(CClient* pClient, const char* arg1, const 
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CWaypointMenuCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CWaypointMenuCommand::action(CClient* pClient, const char* /*arg1*/, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	//edict_t *pEntity;
 
@@ -163,7 +163,7 @@ eBotCvarState CWaypointMenuCommand::action(CClient* pClient, const char* arg1, c
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CBotMenuCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CBotMenuCommand::action(CClient* pClient, const char* /*arg1*/, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	//edict_t *pEntity;
 
@@ -180,7 +180,7 @@ eBotCvarState CBotMenuCommand::action(CClient* pClient, const char* arg1, const 
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* /*arg4*/)
 {
 	edict_t* pEntity;
 
@@ -593,7 +593,7 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CUsersCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CUsersCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* /*arg4*/)
 {
 	edict_t* pEntity = nullptr;
 
@@ -661,7 +661,7 @@ eBotCvarState CUsersCommand::action(CClient* pClient, const char* arg1, const ch
 		}
 		else
 		{
-			BotMessage(pEntity, 0, "Usage: rcbot readusers add <player name> <access level>");
+			BotMessage(pEntity, 0, "Usage: rcbot users adduser <player name> <access level>");
 		}
 	}
 	else if (FStrEq(arg1, "removeuser"))
@@ -705,7 +705,7 @@ eBotCvarState CUsersCommand::action(CClient* pClient, const char* arg1, const ch
 		}
 		else
 		{
-			BotMessage(pEntity, 0, "Usage: rcbot readusers add <player name>");
+			BotMessage(pEntity, 0, "Usage: rcbot users removeuser <player name or #userid>");
 		}
 	}
 	else if (FStrEq("showusers", arg1))
@@ -722,7 +722,7 @@ eBotCvarState CUsersCommand::action(CClient* pClient, const char* arg1, const ch
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CSquadMenuCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CSquadMenuCommand::action(CClient* pClient, const char* /*arg1*/, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (pClient == nullptr)
 	{
@@ -735,7 +735,7 @@ eBotCvarState CSquadMenuCommand::action(CClient* pClient, const char* arg1, cons
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CDebugEntCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CDebugEntCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (FStrEq(arg1, "off"))
 	{
@@ -757,7 +757,7 @@ eBotCvarState CDebugEntCommand::action(CClient* pClient, const char* arg1, const
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CRemoveBotCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CRemoveBotCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	int iTeam = -1;
 
@@ -769,7 +769,7 @@ eBotCvarState CRemoveBotCommand::action(CClient* pClient, const char* arg1, cons
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CDebugBotCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CDebugBotCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (FStrEq(arg1, "bot"))
 	{
@@ -815,7 +815,7 @@ eBotCvarState CDebugBotCommand::action(CClient* pClient, const char* arg1, const
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CDebugCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CDebugCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	bool bError;
 
@@ -838,7 +838,8 @@ eBotCvarState CDebugCommand::action(CClient* pClient, const char* arg1, const ch
 
 	if (!arg1 || !*arg1 || (!arg2 || !*arg2))
 	{
-		BotMessage(nullptr, 0, "Usage: rcbot debug <option> <1 : on, 0 : off>", BOT_COMMAND_ACCESS);
+		BotMessage(nullptr, 0, "Usage: rcbot debug <option> <1 : on, 0 : off>");
+		BotMessage(nullptr, 0, "Options: touch think hear message block move aim nav see weapon");
 		return BOT_CVAR_ERROR;
 	}
 
@@ -888,7 +889,7 @@ eBotCvarState CDebugCommand::action(CClient* pClient, const char* arg1, const ch
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CConfigCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CConfigCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	edict_t* pEntity = nullptr;
 
@@ -1222,7 +1223,7 @@ eBotCvarState CConfigCommand::action(CClient* pClient, const char* arg1, const c
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CBotSquadCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CBotSquadCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (!pClient)
 		return BOT_CVAR_ERROR;
@@ -1287,7 +1288,7 @@ eBotCvarState CBotSquadCommand::action(CClient* pClient, const char* arg1, const
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CPathWaypointCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CPathWaypointCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	if (pClient == nullptr)
 	{
@@ -1355,7 +1356,7 @@ eBotCvarState CPathWaypointCommand::action(CClient* pClient, const char* arg1, c
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CAutoWaypointCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CAutoWaypointCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* /*arg3*/, const char* /*arg4*/)
 {
 	edict_t* pEntity = nullptr;
 	edict_t* pPlayer;
@@ -1418,7 +1419,7 @@ eBotCvarState CAutoWaypointCommand::action(CClient* pClient, const char* arg1, c
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState CBotCamCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CBotCamCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	edict_t* pEntity = nullptr;
 
@@ -1687,7 +1688,7 @@ eBotCvarState CWaypointCommand::action(CClient* pClient, const char* arg1, const
 	return BOT_CVAR_ACCESSED;
 }
 
-eBotCvarState BotFunc_AddBot(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState BotFunc_AddBot(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* /*arg4*/)
 {
 	// If numbots > maxbots dont create more
 
@@ -2194,7 +2195,7 @@ void CAddBotCommand::showHelp(edict_t* pEntity)
 	}
 }
 
-eBotCvarState CHelpCommand::action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4)
+eBotCvarState CHelpCommand::action(CClient* pClient, const char* arg1, const char* /*arg2*/, const char* /*arg3*/, const char* /*arg4*/)
 {
 	edict_t* pEntity = nullptr;
 
