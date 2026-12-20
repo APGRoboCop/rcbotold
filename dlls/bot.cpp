@@ -3755,8 +3755,8 @@ void CBot::Think()
 			// Check if it's safe to reload
 			if (m_fLastSeeEnemyTime > 0 && m_fLastSeeEnemyTime + 5.0f < gpGlobals->time) {
 
-				// Check if the current weapon can reload and is out of ammo
-				if (m_pCurrentWeapon && m_pCurrentWeapon->CanReload() && m_pCurrentWeapon->OutOfAmmo()) {
+				// Clip empty with rounds in reserve - [APG]RoboCop[CL]
+				if (m_pCurrentWeapon && m_pCurrentWeapon->NeedToReload()) {
 					AddPriorityTask(CBotTask(BOT_TASK_RELOAD));
 					m_fLastSeeEnemyTime = 0.0f;
 				}

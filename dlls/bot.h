@@ -1523,8 +1523,9 @@ public:
 			if (!NoTasksLeft())
 			{
 				this->RemovePaths();
-				pTask = CurrentTask();
-				pTask->SetPathInfo(bPathInfo);
+
+				if ((pTask = CurrentTask()) != nullptr)
+					pTask->SetPathInfo(bPathInfo);
 			}
 		}
 	}

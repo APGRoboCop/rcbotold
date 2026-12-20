@@ -730,12 +730,12 @@ public:
 
 	float PrimMaxRange() override
 	{
-		return m_fPrimMinRange;
+		return m_fPrimMaxRange;
 	}
 
 	float PrimMinRange() override
 	{
-		return m_fPrimMaxRange;
+		return m_fPrimMinRange;
 	}
 
 	bool SecondaryInRange(const float fRange) override

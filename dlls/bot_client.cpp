@@ -1924,8 +1924,9 @@ void BotClient_NS_SetOrder::execute(void* p, const int iIndex)
 				{
 				case 1:
 				{
-					const int iIndex = POINTER_TO_INT(p);
-					pEntity = INDEXENT(iIndex);
+					// Target entity, not the client index this handler was called with - [APG]RoboCop[CL]
+					const int iTargetIndex = POINTER_TO_INT(p);
+					pEntity = INDEXENT(iTargetIndex);
 				}
 				break;
 				case 2:
