@@ -56,6 +56,11 @@ V 1.51-beta14
 * added: Validate player indices and use unsigned bitmasks
 * added: Have the bots briefly respond hurt origin when hit at 0.5 seconds
 * added: Weapon option to rcbot debug
+* added: Make the retreat cost grid enemy-aware
+* added: Check players on every vision update and widen FOV with skill
+* added: S&I bots can now knock out scientists and deliver them to the GMan
+* added: fire_delay and secondary_fire_delay weapon keys
+* added: Track and seek Opposing Force CTF runes
 
 * changed: Increased the bot's flexibility
 * changed: Avoid using welder in NS Combat
@@ -92,13 +97,12 @@ V 1.51-beta14
 * changed: Fixed "users adduser" and "removeuser" usage messages
 * changed: Give bots a fallback name when the profile name is empty
 
-* TODO: To prevent bots in TS v3.0 on firing empty rounds and lying proning on floors - maybe allow them to instantly switch weapons?
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
 * TODO: To allow the Onos to be more aggressive and devour humans, Gorges to properly attack structures, and to allow Skulks to pounce attack
 * TODO: To allow bots to use first aid mounted on the wall or `func_healthcharger` - In Progress
 * TODO: To allow bots in Op4 to use Grapple by using the "Fly" waypoint
 * TODO: To allow proper TDM and CTF support for DMQ2 - plus they don't seem to attack the same model regardless if Deathmatch is on
-* TODO: To add proper support for S&I, AHL, FLF and WizWars
+* TODO: To add proper support for AHL, FLF and WizWars
 
 V 1.5-final
 ---------

@@ -1338,6 +1338,21 @@ constexpr const char* BOT_VER = "1.51b14";
 // Opposing Force: let bots switch the Desert Eagle laser sight on themselves
 #define BOT_EAGLE_LASER_CVAR "rcbot_eagle_laser"
 
+// Opposing Force CTF runes, as bits in CBot::m_iCTFRunes. Long jump has its own
+// CBot::m_bHasLongJump - [APG]RoboCop[CL]
+enum : std::uint8_t
+{
+	CTF_RUNE_ACCELERATOR = (1 << 0),  // item_ctfaccelerator  - damage boost
+	CTF_RUNE_BACKPACK = (1 << 1),     // item_ctfbackpack     - ammo regen
+	CTF_RUNE_PORTABLEHEV = (1 << 2),  // item_ctfportablehev  - shield regen
+	CTF_RUNE_REGENERATION = (1 << 3), // item_ctfregeneration - health regen
+	CTF_RUNE_ALL = CTF_RUNE_ACCELERATOR | CTF_RUNE_BACKPACK | CTF_RUNE_PORTABLEHEV | CTF_RUNE_REGENERATION
+};
+
+// Rune spawn marker, and how far from it a rune still counts as resting there - [APG]RoboCop[CL]
+constexpr const char* CTF_POWERUP_SPAWN_CLASSNAME = "info_ctfspawn_powerup";
+constexpr float CTF_RUNE_SPAWN_RADIUS = 80.0f;
+
 #define BOT_COMMAND_ACCESS "rcbot" // main bot command
 
 constexpr int MAX_PLAYERS = 32;

@@ -1528,6 +1528,7 @@ void CBot::SpawnInit(const bool bInit)
 	m_fToggleLaserTime = 0.0f;
 	m_fLaserPressTime = 0.0f;
 	m_bHasLongJump = false;
+	m_iCTFRunes = 0;
 
 	m_fLastPlaceDetpack = 0.0f;
 	m_fNextShootButton = 0.0f;
@@ -5270,18 +5271,20 @@ void CBot::LookForNewTasks()
 			break;
 		}
 
+		// Pickups before the goal, as for TS: a CTF goal is always in range, so bots walked past
+		// runes. Runes already carried aren't wanted, so the goal search still follows - [APG]RoboCop[CL]
+		if (pNearestPickupEntity)
+		{
+			AddTask(CBotTask(BOT_TASK_FIND_PATH, iNewScheduleId, pNearestPickupEntity));
+			AddTask(CBotTask(BOT_TASK_PICKUP_ITEM, iNewScheduleId, pNearestPickupEntity));
+			break;
+		}
+
 		int iWpt = WaypointFindNearestGoal(pev->origin, m_pEdict, 4096.0f, -1, W_FL_IMPORTANT, &m_FailedGoals);
 
 		if (m_iCurrentWaypointIndex != iWpt && iWpt != -1)
 		{
 			AddTask(CBotTask(BOT_TASK_FIND_PATH, 0, nullptr, iWpt, -1));
-			break;
-		}
-
-		if (pNearestPickupEntity)
-		{
-			AddTask(CBotTask(BOT_TASK_FIND_PATH, iNewScheduleId, pNearestPickupEntity));
-			AddTask(CBotTask(BOT_TASK_PICKUP_ITEM, iNewScheduleId, pNearestPickupEntity));
 			break;
 		}
 
@@ -8506,6 +8509,52 @@ void CBot::WorkMoveDirection()
 	}
 }
 
+// CTF rune classname to its CTF_RUNE_* bit, or 0 - [APG]RoboCop[CL]
+static int UTIL_GetCTFRuneFlag(const char* szClassname)
+{
+	if (FStrEq(szClassname, "item_ctfaccelerator"))
+		return CTF_RUNE_ACCELERATOR;
+	if (FStrEq(szClassname, "item_ctfbackpack"))
+		return CTF_RUNE_BACKPACK;
+	if (FStrEq(szClassname, "item_ctfportablehev"))
+		return CTF_RUNE_PORTABLEHEV;
+	if (FStrEq(szClassname, "item_ctfregeneration"))
+		return CTF_RUNE_REGENERATION;
+
+	return 0;
+}
+
+// One of each kind at most, so a rune already carried can't be picked up - [APG]RoboCop[CL]
+bool CBot::WantsCTFRune(const char* szClassname) const
+{
+	if (FStrEq(szClassname, "item_ctflongjump"))
+		return !m_bHasLongJump;
+
+	const int iRune = UTIL_GetCTFRuneFlag(szClassname);
+
+	return iRune != 0 && !(m_iCTFRunes & iRune);
+}
+
+// Searches the world, not the visible list: runes are rarely in view and vanish from it
+// once taken - [APG]RoboCop[CL]
+bool CBot::CTFRuneAvailableAt(const edict_t* pSpawnPoint) const
+{
+	// Carrying one of everything, so skip the search
+	if (m_bHasLongJump && m_iCTFRunes == CTF_RUNE_ALL)
+		return false;
+
+	edict_t* pEnt = nullptr;
+
+	while ((pEnt = UTIL_FindEntityInSphere(pEnt, pSpawnPoint->v.origin, CTF_RUNE_SPAWN_RADIUS)) != nullptr)
+	{
+		// EF_NODRAW means taken and waiting to respawn
+		if (!(pEnt->v.effects & EF_NODRAW) && WantsCTFRune(STRING(pEnt->v.classname)))
+			return true;
+	}
+
+	return false;
+}
+
 bool CBot::CanPickup(const edict_t* pPickup) const
 {
 	// if entity can be picked up by player return true,
@@ -8650,8 +8699,30 @@ bool CBot::CanPickup(const edict_t* pPickup) const
 	{
 		const char* szClassname = STRING(pPickup->v.classname);
 
-		if (FStrEq(szClassname, "item_ctflongjump") || FStrEq(szClassname, "item_longjump"))
+		// Rune pickup diagnostic, on hold. Uncomment and use "rcbot debug see 1" - [APG]RoboCop[CL]
+		/*
+		if (gBotGlobals.IsDebugLevelOn(BOT_DEBUG_SEE_LEVEL) &&
+			(std::strncmp(szClassname, "item_", 5) == 0 || std::strstr(szClassname, "ctf") != nullptr))
+		{
+			const int iRuneSeen = UTIL_GetCTFRuneFlag(szClassname);
+
+			DebugMessage(BOT_DEBUG_SEE_LEVEL, nullptr, 0,
+				"CanPickup() %s sees '%s' | rune bit %d | held runes %d | hasLongJump %d",
+				m_szBotName, szClassname, iRuneSeen, m_iCTFRunes, m_bHasLongJump ? 1 : 0);
+		}
+		*/
+
+		// Single player long jump module
+		if (FStrEq(szClassname, "item_longjump"))
 			return !m_bHasLongJump;
+
+		// Powerup spawn marker. Aim for the marker, not the rune: a rune vanishes once taken and
+		// BOT_TASK_PICKUP_ITEM re-checks every frame, so the task would fail mid-approach - [APG]RoboCop[CL]
+		if (FStrEq(szClassname, CTF_POWERUP_SPAWN_CLASSNAME))
+			return CTFRuneAvailableAt(pPickup);
+
+		if (WantsCTFRune(szClassname))
+			return true;
 	}
 	break;
 	case MOD_WW:
@@ -8713,6 +8784,8 @@ bool CBot::Touch(edict_t* pentTouched)
 		if (std::strcmp(szClassname, "item_longjump") == 0 ||
 			std::strcmp(szClassname, "item_ctflongjump") == 0)
 			m_bHasLongJump = true;
+		else if (const int iRune = UTIL_GetCTFRuneFlag(szClassname); iRune != 0)
+			m_iCTFRunes |= iRune;
 		else if (!m_bHasFlag && std::strcmp(szClassname, "item_tfgoal") == 0)
 			m_bHasFlag = true;
 		else if (!m_bHasFlag && std::strcmp(szClassname, "item_ctfflag") == 0)

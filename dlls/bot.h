@@ -3029,6 +3029,10 @@ private:
 
 	bool m_bHasLongJump;
 
+	// Op4 CTF runes carried, as CTF_RUNE_* bits. One of each kind at most, so this stops a bot
+	// going back for a rune it can't pick up - [APG]RoboCop[CL]
+	int m_iCTFRunes;
+
 	int m_iLastButtons;
 
 	bool m_bSaidInPosition;
@@ -4074,6 +4078,12 @@ public:
 
 	// returns true if bot can pickup the entity pPickup
 	bool     CanPickup(const edict_t* pPickup) const;
+
+	// Op4 CTF rune, long jump included, that this bot isn't carrying - [APG]RoboCop[CL]
+	bool     WantsCTFRune(const char* szClassname) const;
+
+	// A rune this bot wants is resting on this info_ctfspawn_powerup - [APG]RoboCop[CL]
+	bool     CTFRuneAvailableAt(const edict_t* pSpawnPoint) const;
 
 	// bot hears a sound type from a specific origin vector
 	void     HearSound(eSoundType iSound, const Vector& vOrigin, edict_t* pEdict);
