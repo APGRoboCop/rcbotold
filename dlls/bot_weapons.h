@@ -435,6 +435,10 @@ typedef struct
 	int m_iPriority;
 
 	int m_iMaxClip;
+
+	// Seconds between shots; 0 leaves the rate to the mod, as before this key existed - [APG]RoboCop[CL]
+	float m_fFireDelay;
+	float m_fSecFireDelay;
 }weapon_preset_t;
 
 class CWeaponPresets
@@ -542,6 +546,16 @@ public:
 		return 0;
 	}
 
+	virtual float GetFireDelay()
+	{
+		return 0.0f;
+	}
+
+	virtual float GetSecFireDelay()
+	{
+		return 0.0f;
+	}
+
 	char* GetClassname() const
 	{
 		return m_szClassname;
@@ -630,6 +644,9 @@ public:
 
 	int m_iMaxClip;
 
+	float m_fFireDelay;
+	float m_fSecFireDelay;
+
 	CWeaponPreset()
 	{
 		this->CWeaponPreset::Init();
@@ -653,6 +670,8 @@ public:
 		//m_iModId;
 		m_iPriority = pPreset->m_iPriority;
 		m_iMaxClip = pPreset->m_iMaxClip;
+		m_fFireDelay = pPreset->m_fFireDelay;
+		m_fSecFireDelay = pPreset->m_fSecFireDelay;
 	}
 
 	void Init() override
@@ -669,6 +688,8 @@ public:
 		m_bIsMelee = false;
 		m_iPriority = 0;
 		m_iMaxClip = 0;
+		m_fFireDelay = 0.0f;
+		m_fSecFireDelay = 0.0f;
 	}
 
 	bool CanBeUsedUnderWater() override
@@ -689,6 +710,16 @@ public:
 	int GetPriority() override
 	{
 		return m_iPriority;
+	}
+
+	float GetFireDelay() override
+	{
+		return m_fFireDelay;
+	}
+
+	float GetSecFireDelay() override
+	{
+		return m_fSecFireDelay;
 	}
 
 	bool PrimaryInRange(const float fRange) override
@@ -943,6 +974,16 @@ public:
 		}
 
 		return m_pWeaponInfo->GetPriority();
+	}
+
+	float GetFireDelay() const
+	{
+		return m_pWeaponInfo ? m_pWeaponInfo->GetFireDelay() : 0.0f;
+	}
+
+	float GetSecFireDelay() const
+	{
+		return m_pWeaponInfo ? m_pWeaponInfo->GetSecFireDelay() : 0.0f;
 	}
 
 	void setAmmoArray(int* pAmmo1, int* pAmmo2 = nullptr)

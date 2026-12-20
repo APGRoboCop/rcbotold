@@ -1878,6 +1878,8 @@ void CBot::SpawnInit(const bool bInit)
 	m_fLastLookTime = 0.0f;
 
 	m_pHurtEdict = nullptr;
+	m_fNextPrimaryFireTime = 0.0f;
+	m_fNextSecondaryFireTime = 0.0f;
 	m_vHurtOrigin = Vector(0, 0, 0);
 	m_fHurtTime = 0.0f;
 
@@ -16505,7 +16507,7 @@ bool CBot::CanFly() const
 			|| gBotGlobals.IsMod(MOD_DMC));
 }
 
-bool CBot::PrimaryAttack() const
+bool CBot::PrimaryAttack()
 {
 	/*if ( HasCondition(BOT_CONDITION_CANT_SHOOT) )
 	{
@@ -16532,6 +16534,18 @@ bool CBot::PrimaryAttack() const
 			break;
 		default:
 			break;
+		}
+	}
+
+	// Weapons with a fire_delay are paced to it; without one the trigger is held as before - [APG]RoboCop[CL]
+	if (m_pCurrentWeapon != nullptr)
+	{
+		if (const float fDelay = m_pCurrentWeapon->GetFireDelay(); fDelay > 0.0f)
+		{
+			if (m_fNextPrimaryFireTime > gpGlobals->time)
+				return false;
+
+			m_fNextPrimaryFireTime = gpGlobals->time + fDelay;
 		}
 	}
 

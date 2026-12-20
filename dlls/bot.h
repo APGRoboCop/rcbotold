@@ -3740,6 +3740,8 @@ public:
 	edict_t* m_pKillerEdict;
 	edict_t* m_pHurtEdict;
 	Vector m_vHurtOrigin;   // where the last damage came from
+	float m_fNextPrimaryFireTime;   // fire_delay pacing, 0 when the weapon has none
+	float m_fNextSecondaryFireTime;
 	float m_fHurtTime;      // when it landed
 
 	bool m_bSaidGreetings;
@@ -3997,15 +3999,27 @@ public:
 	// returns bots ideal climb situation (e.g. flying, climbing, wall-sticking)
 	eClimbType GetClimbType() const;
 
-	bool     PrimaryAttack() const;
+	bool     PrimaryAttack();
 
-	bool     SecondaryAttack() const
+	bool     SecondaryAttack()
 	{
-		pev->button |= IN_ATTACK2;
-
 		// Can't shoot while reloading
 		if (pev->button & IN_RELOAD)
 			return false;
+
+		// Paced the same way as PrimaryAttack(); see there - [APG]RoboCop[CL]
+		if (m_pCurrentWeapon != nullptr)
+		{
+			if (const float fDelay = m_pCurrentWeapon->GetSecFireDelay(); fDelay > 0.0f)
+			{
+				if (m_fNextSecondaryFireTime > gpGlobals->time)
+					return false;
+
+				m_fNextSecondaryFireTime = gpGlobals->time + fDelay;
+			}
+		}
+
+		pev->button |= IN_ATTACK2;
 
 		return true;
 	}

@@ -268,6 +268,21 @@ void CWeaponPresets::ReadPresets()
 				if (equals_pos != std::string::npos) {
 					const std::string_view key = std::string_view(line).substr(0, equals_pos);
 					const std::string_view valueStr = std::string_view(line).substr(equals_pos + 1);
+
+					// Fractional keys first: std::stoi() would read "0.14" as 0 - [APG]RoboCop[CL]
+					static const std::unordered_map<std::string_view, std::function<void(weapon_preset_t&, float)>> floatHandlers = {
+						{"fire_delay", [](weapon_preset_t& p, const float v) { p.m_fFireDelay = v; }},
+						{"secondary_fire_delay", [](weapon_preset_t& p, const float v) { p.m_fSecFireDelay = v; }}
+					};
+
+					if (const std::unordered_map<
+						std::string_view, std::function<void(weapon_preset_t&, float)>>::const_iterator fit =
+						floatHandlers.find(key); fit != floatHandlers.end())
+					{
+						fit->second(sWeaponPreset, std::stof(std::string(valueStr)));
+						continue;
+					}
+
 					const int value = std::stoi(std::string(valueStr));
 
 					static const std::unordered_map<std::string_view, std::function<void(weapon_preset_t&, int)>> keyHandlers = {
@@ -283,7 +298,8 @@ void CWeaponPresets::ReadPresets()
 						{"maxclip", [](weapon_preset_t& p, int v) { p.m_iMaxClip = v; }}
 					};
 
-					if (auto it = keyHandlers.find(key); it != keyHandlers.end()) {
+					if (std::unordered_map<std::string_view, std::function<void(weapon_preset_t&, int)>>::const_iterator
+						it = keyHandlers.find(key); it != keyHandlers.end()) {
 						it->second(sWeaponPreset, value);
 					}
 				}
