@@ -3133,6 +3133,118 @@ public:
 
 	eTS_State m_iTS_State;
 	float m_fLastBulletFired;
+
+	// The Specialists weapon-handling state - [APG]RoboCop[CL]
+	float m_fTSLastWeaponSwitch;    // last time a gun swap was ordered
+	float m_fTSNextBurstTime;       // hold fire until then when bursting at range
+	float m_fTSNextIdleWeaponCheck; // next quiet-time weapon tidy-up
+	float m_fTSReloadStartTime;     // when reload was first pressed on an empty clip
+	int   m_iTSReloadWeaponId;      // the gun that reload timer refers to
+	int   m_iTSPendingWeaponId;     // switch ordered, not yet seen in the view model
+	float m_fTSSwitchOrderTime;     // when that order was first given
+	int   m_iTSSwitchAttempts;      // orders sent so far for it
+	int   m_iTSPrevWeaponId;        // weapon confirmed held before the current one
+	int   m_iTSConfirmedWeaponId;   // weapon the view model last confirmed
+	float m_fTSGrenadeThrowTime;    // last M61 throw
+	Vector m_vTSGrenadeTarget;      // where it was aimed
+	bool  m_bTSGrenadeSeen;         // grenade entity located after that throw
+	float m_fTSEvadeUntil;          // clearing a grenade blast until then
+	const char* m_szTSLastUnknownModel; // last view model we couldn't identify (reported once)
+
+	// Recoil survey. Not debug-only: m_fTSPunchLastSeen also gates the clip estimate - [APG]RoboCop[CL]
+	Vector m_vTSPunchPeak;          // largest kick seen in the current burst
+	int   m_iTSPunchWeaponId;       // weapon that burst belongs to
+	int   m_iTSPunchSamples;        // think-frames the kick was non-zero for
+	float m_fTSPunchLastSeen;       // last frame it was non-zero
+	int   m_iTSShotsFired;          // rounds fired this life (from ClipInfo)
+	int   m_iTSPunchBurstShots;     // shots counted when the burst started
+	bool  m_bTSPunchSeen;           // any non-zero punchangle at all this life
+	bool  m_bTSPunchReported;       // "no recoil seen" already said once
+
+	// Switch and clip-count tracking
+	bool  m_bTSSwitchUnverified;    // current weapon was assumed, not read from the model
+	int   m_iTSLastSwitchMethod;    // route used for the most recent switch order
+	float m_fTSLastFirePress;       // last think the trigger was pulled on a gun
+	float m_fTSFireHeldSince;       // start of the current trigger hold
+	float m_fTSLastShotTime;        // last round accounted for by the clip estimate
+	int   m_iTSBurstStartShots;     // shot count when the current burst began
+	float m_fTSWeaponAdoptedTime;   // when the view model last handed us a new weapon
+	float m_fTSWeaponLostTime;      // when a weapon was last consumed / taken away
+	int   m_iTSCreditMethod;        // route awaiting credit for a confirmed switch
+	float m_fTSCreditTime;          // when that switch was confirmed
+	int   m_iTSPendingSelectSend;   // weaponselect to send around this frame's move
+	float m_fTSNextOwnedScan;       // next sweep for the weapon entities we own
+
+	// ---- The Specialists weapon handling (bot.cpp) [APG]RoboCop[CL] ----
+
+	// Per-think ammo housekeeping: swap to a loaded gun when the clip runs
+	// dry, reload when it's quiet, and queue empty guns for dropping.
+	void TSWeaponThink();
+
+	// Press reload, and assume it finished if the mod never reports the
+	// refilled clip (see TS_RELOAD_TIMEOUT).
+	void TSPressReload();
+
+	// Loaded gun (or a blade/fists at point blank) to swap to right now. 0 if none.
+	int  TSEmergencyWeaponId(float fEnemyDist) const;
+
+	// Queue a drop of an empty gun, provided another gun is carried.
+	void TSQueueEmptyWeaponDrop(int iWeaponId);
+
+	// Spawn the loadout chosen by the weapon-select GA genes.
+	void TSBuyLoadout() const;
+
+	// Is this ground weapon worth picking up given loadout and weight?
+	bool TSWantsPickup(const edict_t* pPickup) const;
+
+	// Console trace of weapon messages and decisions ("rcbot debug weapon 1").
+	void TSDebug(const char* fmt, ...) const;
+
+	// Ask the game for a weapon through one of the TS_SWITCH_* routes. False if
+	// that route had nothing it could send for this weapon.
+	bool TSSendWeaponSelect(int iId, int iMethod);
+
+	// Name of a TS_SWITCH_* route, for the debug trace.
+	static const char* TSSwitchMethodName(int iMethod);
+
+	// False once every weapon-change route has been refused too many times.
+	static bool TSCanSwitchWeapons();
+
+	// Note that the bot just fired a gun, for the local clip count.
+	void TSNoteFiring();
+
+	// Count rounds out of the magazine from the weapon's cycle time.
+	void TSUpdateClipEstimate();
+
+	// Record a weapon the WStatus message says the bot is (or is no longer)
+	// carrying, so the whole loadout is known and not just the gun in hand.
+	void TSNoteWeaponStatus(int iId, bool bHas);
+
+	// Sweep the entity list for the weapon entities this bot owns, learning
+	// the real classname TS gives each one.
+	void TSScanOwnedWeapons();
+
+	// Emit the pending weaponselect around this frame's player move.
+	void TSSendPendingWeaponSelect();
+
+	// Read the deployed weapon off the view model, and chase a pending switch.
+	void TSSyncHeldWeapon();
+
+	// True while a run-for-cover schedule must not be pre-empted by an attack.
+	bool TSKeepingCover() const;
+
+	// Find live grenades nearby and get clear of their landing spot.
+	void TSCheckGrenades();
+
+	// Move at least a blast radius away from vBlast.
+	void TSEvadeGrenade(const Vector& vBlast);
+
+	// Sample pev->punchangle each think and report the recoil of each burst.
+	void TSTrackPunchAngle();
+
+	// Print the burst just measured and start a fresh one.
+	void TSReportPunch();
+
 	dataUnconstArray<TSObjective> m_TSObjectives;
 
 	void saveLearnedData() const;

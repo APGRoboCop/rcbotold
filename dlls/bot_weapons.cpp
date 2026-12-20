@@ -69,6 +69,7 @@
 
 #include <string_view>
 #include <array>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <sstream>
@@ -87,9 +88,278 @@ constexpr std::array<std::string_view, MAX_WEAPONS> pszTSWeaponModels = { "0","m
 ,"models/w_m60.mdl","models/w_sawedoff.mdl","models/w_katana.mdl","models/w_sealknife.mdl"
 ,"models/w_contender.mdl","models/v_skorpion_ak.mdl","models/v_melee.mdl" };
 
+// TS's own weapon names (as in the TSE module's WeaponsList), indexed by weapon id.
+// Index 38 repeats Kung Fu: TS sends it as id 0 and RCBot remaps that to 38 - [APG]RoboCop[CL]
+constexpr std::array<std::string_view, MAX_WEAPONS> pszTSWeaponNames = {
+	"kung_fu", "glock-18", "beretta", "mini-uzi", "benelli_m3", "m4a1", "mp5sd", "mp5k",
+	"akimbo_berettas", "socom-mk23", "akimbo_mk23", "usas-12", "desert_eagle", "ak47",
+	"five-seven", "steyr-aug", "akimbo_mini-uzi", "skorpion", "barrett_m82a1", "mp7-pdw",
+	"spas-12", "golden_colts", "glock-20c", "ump", "m61_grenade", "combat_knife",
+	"mossberg_500", "m16a4", "ruger-mk1", "c4", "akimbo_five-seven", "raging_bull",
+	"m60e3", "sawed-off", "katana", "seal_knife", "contender", "throwing_knife", "kung_fu" };
+
 // end
 
 extern CBotGlobals gBotGlobals;
+
+// ---- The Specialists weapon traits [APG]RoboCop[CL] ----
+// Role, relative carry weight and fire mode per weapon id. A rifle plus a pistol
+// should come to TS_MAX_LOADOUT_WEIGHT
+namespace
+{
+	struct TSWeaponTraits
+	{
+		TSWeapon id;
+		TSWeaponClass cls;
+		int weight;
+		bool automatic;
+		float recoil; // degrees of view kick per shot
+		float cycle;  // seconds between shots
+	};
+
+	// Recoil is NOT derived from weight or class. [m] = measured on a live 3.0 server via
+	// pev->punchangle ("rcbot debug weapon 1"); the rest, and all cycle times, are estimates - [APG]RoboCop[CL]
+	constexpr std::array<TSWeaponTraits, 38> s_TSWeaponTraits = { {
+		//                                                     wgt  auto   recoil  cycle
+		{ TSWeapon::Glock18,        TSWeaponClass::Pistol,     2, false,   1.0f, 0.15f }, // [m]
+		{ TSWeapon::Beretta,        TSWeaponClass::Pistol,     2, false,   1.8f, 0.15f }, // [m]
+		{ TSWeapon::MiniUzi,        TSWeaponClass::SMG,        4, true,    1.2f, 0.08f },
+		{ TSWeapon::BenelliM3,      TSWeaponClass::Shotgun,    7, false,   3.7f, 0.30f }, // [m]
+		{ TSWeapon::M4A1,           TSWeaponClass::Rifle,      7, true,    2.0f, 0.09f },
+		{ TSWeapon::MP5SD,          TSWeaponClass::SMG,        5, true,    1.5f, 0.08f }, // [m]
+		{ TSWeapon::MP5K,           TSWeaponClass::SMG,        5, true,    1.2f, 0.075f }, // [m]
+		{ TSWeapon::AkimboBerettas, TSWeaponClass::Pistol,     4, true,    3.0f, 0.10f },
+		{ TSWeapon::SocomMk23,      TSWeaponClass::Pistol,     2, false,   3.0f, 0.15f }, // [m]
+		{ TSWeapon::AkimboSocoms,   TSWeaponClass::Pistol,     4, false,   3.5f, 0.12f },
+		{ TSWeapon::Usas12,         TSWeaponClass::Shotgun,    9, true,    2.4f, 0.30f }, // [m]
+		{ TSWeapon::DesertEagle,    TSWeaponClass::Pistol,     3, false,   5.9f, 0.25f }, // [m]
+		{ TSWeapon::Ak47,           TSWeaponClass::Rifle,      8, true,    2.2f, 0.10f }, // [m]
+		{ TSWeapon::FiveSeven,      TSWeaponClass::Pistol,     2, false,   0.9f, 0.15f }, // [m]
+		{ TSWeapon::SteyrAug,       TSWeaponClass::Rifle,      8, true,    2.2f, 0.09f },
+		{ TSWeapon::AkimboUzis,     TSWeaponClass::SMG,        8, true,    2.0f, 0.06f },
+		{ TSWeapon::Skorpion,       TSWeaponClass::SMG,        3, true,    0.4f, 0.07f }, // [m]
+		{ TSWeapon::BarrettM82,     TSWeaponClass::Sniper,    12, false,  10.0f, 1.50f },
+		{ TSWeapon::HKPdw,          TSWeaponClass::SMG,        5, true,    1.0f, 0.07f }, // [m]
+		{ TSWeapon::Spas12,         TSWeaponClass::Shotgun,    7, false,   4.0f, 0.50f },
+		{ TSWeapon::Akimbocolts,    TSWeaponClass::Pistol,     4, false,   4.2f, 0.15f }, // [m]
+		{ TSWeapon::Glock20,        TSWeaponClass::Pistol,     2, false,   2.0f, 0.15f }, // [m]
+		{ TSWeapon::Ump45,          TSWeaponClass::SMG,        4, true,    2.0f, 0.09f }, // [m]
+		{ TSWeapon::M61Grenade,     TSWeaponClass::Grenade,    1, false,   0.6f, 1.00f }, // [m]
+		{ TSWeapon::CombatKnife,    TSWeaponClass::Melee,      1, false,   0.0f, 0.00f },
+		{ TSWeapon::Mossberg500,    TSWeaponClass::Shotgun,    7, false,   6.7f, 0.70f }, // [m]
+		{ TSWeapon::M16A4,          TSWeaponClass::Rifle,      8, true,    2.0f, 0.10f },
+		{ TSWeapon::RugerMk1,       TSWeaponClass::Pistol,     2, false,   0.1f, 0.15f }, // [m]
+		{ TSWeapon::C4,             TSWeaponClass::Explosive,  3, false,   0.0f, 0.00f },
+		{ TSWeapon::AkimboFiveSeven,TSWeaponClass::Pistol,     4, false,   1.4f, 0.12f },
+		{ TSWeapon::ContenderG2,    TSWeaponClass::Sniper,     6, false,   9.0f, 1.20f },
+		{ TSWeapon::AkimboSkorpions,TSWeaponClass::SMG,        6, true,    0.6f, 0.06f },
+		{ TSWeapon::RagingBull,     TSWeaponClass::Pistol,     3, false,  10.7f, 0.30f }, // [m]
+		{ TSWeapon::M60,            TSWeaponClass::LMG,       14, true,    3.0f, 0.08f },
+		{ TSWeapon::Sawedoff,       TSWeaponClass::Shotgun,    4, false,   6.5f, 0.50f }, // [m]
+		{ TSWeapon::Katana,         TSWeaponClass::Melee,      3, false,   0.0f, 0.00f },
+		{ TSWeapon::SealKnife,      TSWeaponClass::Melee,      1, false,   0.0f, 0.00f },
+		{ TSWeapon::KungFu,         TSWeaponClass::Melee,      0, false,   0.0f, 0.00f },
+	} };
+
+	const TSWeaponTraits* TS_FindTraits(const int iId)
+	{
+		for (const TSWeaponTraits& traits : s_TSWeaponTraits)
+		{
+			if (static_cast<int>(traits.id) == iId)
+				return &traits;
+		}
+
+		return nullptr;
+	}
+}
+
+TSWeaponClass TS_GetWeaponClass(const int iId)
+{
+	const TSWeaponTraits* pTraits = TS_FindTraits(iId);
+	return pTraits ? pTraits->cls : TSWeaponClass::None;
+}
+
+int TS_GetWeaponWeight(const int iId)
+{
+	const TSWeaponTraits* pTraits = TS_FindTraits(iId);
+	return pTraits ? pTraits->weight : 0;
+}
+
+bool TS_IsAutomatic(const int iId)
+{
+	const TSWeaponTraits* pTraits = TS_FindTraits(iId);
+	return pTraits != nullptr && pTraits->automatic;
+}
+
+float TS_GetWeaponRecoil(const int iId)
+{
+	const TSWeaponTraits* pTraits = TS_FindTraits(iId);
+	return pTraits ? pTraits->recoil : 0.0f;
+}
+
+float TS_GetWeaponCycleTime(const int iId)
+{
+	const TSWeaponTraits* pTraits = TS_FindTraits(iId);
+	return pTraits ? pTraits->cycle : 0.0f;
+}
+
+bool TS_IsPrimaryClass(const TSWeaponClass iClass)
+{
+	switch (iClass)
+	{
+	case TSWeaponClass::SMG:
+	case TSWeaponClass::Shotgun:
+	case TSWeaponClass::Rifle:
+	case TSWeaponClass::Sniper:
+	case TSWeaponClass::LMG:
+		return true;
+	default:
+		return false;
+	}
+}
+
+bool TS_IsSecondaryClass(const TSWeaponClass iClass)
+{
+	return iClass == TSWeaponClass::Pistol;
+}
+
+int TS_GetWeaponPriority(const int iId)
+{
+	if (CWeapon* pWeapon = gBotGlobals.m_Weapons.GetWeapon(iId))
+		return pWeapon->GetPriority();
+
+	if (const weapon_preset_t* pPreset = gBotGlobals.m_WeaponPresets.GetPreset(MOD_TS, iId))
+		return pPreset->m_iPriority;
+
+	return 0;
+}
+
+namespace
+{
+	// "models/w_glock18.mdl" -> "glock18"; the v_/p_/w_ prefix and .mdl go too
+	std::string_view TS_ModelBaseName(std::string_view szModel)
+	{
+		const std::size_t iSlash = szModel.rfind('/');
+
+		if (iSlash != std::string_view::npos)
+			szModel.remove_prefix(iSlash + 1);
+
+		if (szModel.size() > 2 && szModel[1] == '_' && (szModel[0] == 'v' || szModel[0] == 'p' || szModel[0] == 'w'))
+			szModel.remove_prefix(2);
+
+		if (szModel.size() > 4 && szModel.substr(szModel.size() - 4) == ".mdl")
+			szModel.remove_suffix(4);
+
+		return szModel;
+	}
+}
+
+// The mod's own name for a weapon, as sent by the name-based switch routes - [APG]RoboCop[CL]
+bool TS_WeaponBaseName(const int iId, char* szOut, const std::size_t iSize)
+{
+	if (szOut == nullptr || iSize == 0)
+		return false;
+
+	szOut[0] = '\0';
+
+	if (iId < 0 || static_cast<std::size_t>(iId) >= pszTSWeaponNames.size())
+		return false;
+
+	const std::string_view szName = pszTSWeaponNames[static_cast<std::size_t>(iId)];
+
+	if (szName.empty() || szName.size() + 1 > iSize)
+		return false;
+
+	std::memcpy(szOut, szName.data(), szName.size());
+	szOut[szName.size()] = '\0';
+
+	return true;
+}
+
+int TS_HeldWeaponIdFromModel(const edict_t* pEdict)
+{
+	if (pEdict == nullptr)
+		return 0;
+
+	const char* szModel = STRING(pEdict->v.viewmodel);
+
+	if (szModel == nullptr || !*szModel)
+		szModel = STRING(pEdict->v.weaponmodel);
+
+	if (szModel == nullptr || !*szModel)
+		return 0;
+
+	const std::string_view szName = TS_ModelBaseName(szModel);
+
+	if (szName.empty())
+		return 0;
+
+	// Bare hands report "models/v_melee.mdl" (seen on a live 3.0 server) - [APG]RoboCop[CL]
+	if (szName.find("melee") != std::string_view::npos ||
+		szName.find("kung") != std::string_view::npos ||
+		szName.find("fist") != std::string_view::npos)
+		return static_cast<int>(TSWeapon::KungFu);
+
+	// Exact matches only: prefix matching read "beretta" as "berettas", a different weapon - [APG]RoboCop[CL]
+	for (std::size_t i = 1; i < pszTSWeaponModels.size(); i++)
+	{
+		const std::string_view szEntry = pszTSWeaponModels[i];
+
+		if (szEntry.substr(0, 7) != "models/")
+			continue; // placeholder slot
+
+		if (TS_ModelBaseName(szEntry) == szName)
+			return static_cast<int>(i);
+	}
+
+	return 0;
+}
+
+bool TS_IsGrenadeEntity(const edict_t* pEntity)
+{
+	if (pEntity == nullptr || pEntity->free)
+		return false;
+
+	if (pEntity->v.flags & FL_CLIENT)
+		return false;
+
+	const char* szClassname = STRING(pEntity->v.classname);
+
+	if (szClassname == nullptr)
+		return false;
+
+	// Dropped guns are not grenades, though they bounce and have an owner too - [APG]RoboCop[CL]
+	if (std::strcmp(szClassname, "ts_groundweapon") == 0 ||
+		std::strcmp(szClassname, "WorldGun") == 0)
+		return false;
+
+	const char* szModel = STRING(pEntity->v.model);
+	const bool bGrenadeModel = szModel != nullptr &&
+		(std::strstr(szModel, "nade") != nullptr || std::strstr(szModel, "m61") != nullptr);
+
+	// A live M61 is classname "grenade", model "models/w_m61.mdl" (seen on a live 3.0 server).
+	// The model alone is enough, so a grenade still in the air counts too - [APG]RoboCop[CL]
+	return std::strstr(szClassname, "nade") != nullptr || bGrenadeModel;
+}
+
+int TS_GroundWeaponId(const edict_t* pWeapon)
+{
+	if (pWeapon == nullptr || pWeapon->free)
+		return 0;
+
+	const char* szModel = STRING(pWeapon->v.model);
+
+	if (szModel == nullptr || !*szModel)
+		return 0;
+
+	for (std::size_t i = 1; i < pszTSWeaponModels.size(); i++)
+	{
+		if (pszTSWeaponModels[i] == szModel)
+			return static_cast<int>(i);
+	}
+
+	return 0;
+}
 
 void CWeapon::SetWeapon(const int iId, const char* szClassname, const int iPrimAmmoMax, const int iSecAmmoMax,
 	const int iHudSlot, const int iHudPosition, const int iFlags, const int iAmmoIndex1, const int iAmmoIndex2)
@@ -126,6 +396,10 @@ bool CBotWeapon::CanReload() const
 {
 	if (IsMelee())
 		return false;
+
+	// TS never fills the shared ammo array; reserve rounds are per weapon - [APG]RoboCop[CL]
+	if (gBotGlobals.IsMod(MOD_TS))
+		return m_iMaxClip > 0 && m_iReserve > 0;
 
 	if (m_iAmmo1)
 	{
@@ -167,6 +441,9 @@ void CBotWeapon::SetWeapon(const int iId, int* iAmmoList)
 	if (m_pWeaponInfo != nullptr)
 	{
 		m_bHasWeapon = true;
+
+		// Start from the preset clip size so reload checks work before the mod reports one - [APG]RoboCop[CL]
+		m_iMaxClip = m_pWeaponInfo->MaxClip();
 
 		const int iAmmoIndex1 = m_pWeaponInfo->m_iAmmoIndex1;
 		const int iAmmoIndex2 = m_pWeaponInfo->m_iAmmoIndex2;
@@ -654,7 +931,10 @@ int CBotWeapons::GetBestWeaponId(CBot* pBot, edict_t* pEnemy)
 			if (pWeapon->NeedToReload())
 			{
 				otherWeapons.push_back(pWeapon);
-				usableWeapons.emplace_back(pWeapon);
+
+				// TS: a reload takes seconds, so an empty gun is only a last-resort fallback - [APG]RoboCop[CL]
+				if (!gBotGlobals.IsMod(MOD_TS))
+					usableWeapons.emplace_back(pWeapon);
 			}
 			continue;
 		}
@@ -760,6 +1040,135 @@ bool CBotWeapon::CanShootPrimary(const edict_t* pEdict, const float flFireDist, 
 	}
 
 	return true;
+}
+
+// ---- The Specialists helpers [APG]RoboCop[CL] ----
+
+int CBotWeapons::GetTSReadyWeaponId(const CBot* pBot, const float fEnemyDist, const int iExcludeId, const bool bAllowMelee) const
+{
+	const edict_t* pEdict = pBot->m_pEdict;
+	const CBotWeapon* pBest = nullptr;
+	const CBotWeapon* pMelee = nullptr;
+	int iBestScore = -1;
+	int iMeleePriority = -1;
+
+	for (int i = 1; i < MAX_WEAPONS; i++)
+	{
+		const CBotWeapon* pWeapon = &m_Weapons[i];
+
+		if (i == iExcludeId || !pWeapon->HasWeapon(pEdict))
+			continue;
+
+		const TSWeaponClass iClass = TS_GetWeaponClass(i);
+
+		// thrown/planted items are no use in a hurry
+		if (iClass == TSWeaponClass::Grenade || iClass == TSWeaponClass::Explosive)
+			continue;
+
+		if (pWeapon->IsMelee())
+		{
+			if (pWeapon->GetPriority() > iMeleePriority)
+			{
+				pMelee = pWeapon;
+				iMeleePriority = pWeapon->GetPriority();
+			}
+			continue;
+		}
+
+		if (pWeapon->ClipIsEmpty() || pWeapon->OutOfAmmo())
+			continue;
+
+		if (fEnemyDist >= 0.0f && pWeapon->PrimaryInRange(fEnemyDist) != 0)
+			continue;
+
+		if (pEdict->v.waterlevel == 3 && !pWeapon->CanBeUsedUnderWater())
+			continue;
+
+		// priority first, fuller clip as the tie-break
+		const int iScore = pWeapon->GetPriority() * 1000 + std::min(pWeapon->getClip(), 999);
+
+		if (iScore > iBestScore)
+		{
+			iBestScore = iScore;
+			pBest = pWeapon;
+		}
+	}
+
+	if (pBest != nullptr)
+		return pBest->GetID();
+
+	if (bAllowMelee && fEnemyDist >= 0.0f && fEnemyDist < TS_MELEE_EMERGENCY_RANGE)
+		return pMelee ? pMelee->GetID() : static_cast<int>(TSWeapon::KungFu);
+
+	return 0;
+}
+
+int CBotWeapons::GetTSWeaponNeedingReload(const int iExcludeId) const
+{
+	int iBest = 0;
+	int iBestPriority = -1;
+
+	for (int i = 1; i < MAX_WEAPONS; i++)
+	{
+		const CBotWeapon* pWeapon = &m_Weapons[i];
+
+		if (i == iExcludeId || !pWeapon->HasWeapon(nullptr) || pWeapon->IsMelee())
+			continue;
+
+		if (!pWeapon->NeedToReload())
+			continue;
+
+		if (pWeapon->GetPriority() > iBestPriority)
+		{
+			iBestPriority = pWeapon->GetPriority();
+			iBest = i;
+		}
+	}
+
+	return iBest;
+}
+
+int CBotWeapons::GetTSTotalWeight(const edict_t* pEdict) const
+{
+	int iWeight = 0;
+
+	for (int i = 1; i < MAX_WEAPONS; i++)
+	{
+		if (m_Weapons[i].HasWeapon(pEdict))
+			iWeight += TS_GetWeaponWeight(i);
+	}
+
+	return iWeight;
+}
+
+int CBotWeapons::GetTSHeldWeaponOfRole(const edict_t* pEdict, const bool bPrimary, const bool bRequireAmmo) const
+{
+	int iBest = 0;
+	int iBestPriority = -1;
+
+	for (int i = 1; i < MAX_WEAPONS; i++)
+	{
+		const CBotWeapon* pWeapon = &m_Weapons[i];
+
+		if (!pWeapon->HasWeapon(pEdict))
+			continue;
+
+		const TSWeaponClass iClass = TS_GetWeaponClass(i);
+
+		if (bPrimary ? !TS_IsPrimaryClass(iClass) : !TS_IsSecondaryClass(iClass))
+			continue;
+
+		if (bRequireAmmo && pWeapon->OutOfAmmo())
+			continue;
+
+		if (pWeapon->GetPriority() > iBestPriority)
+		{
+			iBestPriority = pWeapon->GetPriority();
+			iBest = i;
+		}
+	}
+
+	return iBest;
 }
 
 bool CBotWeapons::HasWeapon(edict_t* pEdict, const char* szClassname) const

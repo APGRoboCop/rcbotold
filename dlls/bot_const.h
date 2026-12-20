@@ -1353,6 +1353,71 @@ enum : std::uint8_t
 constexpr const char* CTF_POWERUP_SPAWN_CLASSNAME = "info_ctfspawn_powerup";
 constexpr float CTF_RUNE_SPAWN_RADIUS = 80.0f;
 
+// The Specialists loadout and combat tuning - [APG]RoboCop[CL]
+
+// Weight budget in TS_GetWeaponWeight() units: a rifle plus a pistol. More weight slows dives
+constexpr int   TS_MAX_LOADOUT_WEIGHT = 12;
+// Enemy this close: a blade or fists will do when every clip is dry
+constexpr float TS_MELEE_EMERGENCY_RANGE = 96.0f;
+// Automatic weapons fire in short bursts beyond this range
+constexpr float TS_BURST_FIRE_RANGE = 768.0f;
+// Minimum gap between weapon swaps, so a bot doesn't flip-flop
+constexpr float TS_WEAPON_SWITCH_COOLDOWN = 0.75f;
+// Quiet time since the last enemy sighting before topping up a part-used clip
+constexpr float TS_SAFE_RELOAD_DELAY = 2.0f;
+// Assume a reload has finished after this long if the mod never reports the clip
+constexpr float TS_RELOAD_TIMEOUT = 4.0f;
+// Switch orders repeat until the view model changes; the timeout lets every route be tried once
+constexpr float TS_WEAPON_SWITCH_RETRY = 0.5f;
+constexpr float TS_WEAPON_SWITCH_TIMEOUT = 5.5f;
+// Wait after a failed switch before asking again
+constexpr float TS_WEAPON_SWITCH_BACKOFF = 6.0f;
+// TS picks the next weapon itself when one is used up (thrown grenade or katana), so a switch
+// that lands then proves nothing. Credits are held back and re-checked
+constexpr float TS_AUTOSWITCH_GRACE = 1.0f;
+constexpr float TS_SWITCH_CREDIT_DELAY = 0.75f;
+// Failures before a settled route is tested against the others again
+constexpr int TS_SWITCH_FAILURES_TO_REPROBE = 3;
+// Failed switches, with no route ever confirmed, before bots stop asking
+constexpr int TS_SWITCH_FAILURES_TO_GIVE_UP = 20;
+
+// Routes for changing a TS player's weapon. TS ignored usercmd weaponselect in live testing,
+// so bots cycle these and keep whichever the view model confirms - [APG]RoboCop[CL]
+enum : std::uint8_t
+{
+	TS_SWITCH_WEAPONSELECT = 0, // usercmd weaponselect (the original route)
+	TS_SWITCH_CLASSNAME,        // "weapon_<name>"
+	TS_SWITCH_BARENAME,         // "<name>"
+	TS_SWITCH_TSW,              // "tsw_<name>"
+	TS_SWITCH_USE,              // "use weapon_<name>"
+	TS_SWITCH_LASTINV,          // "lastinv" - only reaches the previous weapon
+	TS_SWITCH_WEAPONID,         // "weapon <id>"
+	TS_SWITCH_SELECTWEAPON,     // "selectweapon <id>"
+	TS_SWITCH_METHOD_COUNT
+};
+
+// Clip tracking. TS sends no ClipInfo for bots, so shots are counted from each weapon's
+// cycle time and WeaponInfo re-syncs the clip on pickup and reload - [APG]RoboCop[CL]
+
+// Trigger counts as released after this long with no attack press
+constexpr float TS_FIRE_RELEASE_TIME = 0.3f;
+// Most rounds one think can count, so a hitch can't empty a magazine
+constexpr int TS_MAX_SHOTS_PER_THINK = 20;
+// Weapons kicking at least this hard must show a view punch before shots are counted
+constexpr float TS_RECOIL_DETECT_MIN = 0.5f;
+// Degrees of accumulated kick a burst may reach before pausing
+constexpr float TS_BURST_RECOIL_BUDGET = 12.0f;
+// Predicted grenade landing closer than this and the bot clears out
+constexpr float TS_GRENADE_DANGER_RADIUS = 360.0f;
+
+// Grenades are only thrown with the enemy in this band, one at a time. The minimum stays
+// outside the danger radius, or bots land in their own blast - [APG]RoboCop[CL]
+constexpr float TS_GRENADE_MIN_RANGE = TS_GRENADE_DANGER_RADIUS + 240.0f;
+constexpr float TS_GRENADE_MAX_RANGE = 900.0f;
+constexpr float TS_GRENADE_REARM_TIME = 3.0f;
+// Wider than the danger radius, so a grenade bouncing off a wall is already tracked
+constexpr float TS_GRENADE_SEARCH_RADIUS = 1200.0f;
+
 #define BOT_COMMAND_ACCESS "rcbot" // main bot command
 
 constexpr int MAX_PLAYERS = 32;

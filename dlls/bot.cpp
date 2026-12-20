@@ -96,6 +96,26 @@ extern WAYPOINTS waypoints;
 // Science and Industry
 extern bot_research_t g_Researched[2][NUM_RESEARCH_OPTIONS];
 
+namespace
+{
+	// Working switch route, -1 until confirmed. See CBot::TSSendWeaponSelect() - [APG]RoboCop[CL]
+	int g_iTSSwitchMethod = -1;
+
+	// Consecutive failures on the settled route. TS swaps weapon itself when one is used up,
+	// so a route can be credited by mistake - [APG]RoboCop[CL]
+	int g_iTSSwitchFailures = 0;
+
+	// Failed switches since the server started (changelevel doesn't reset these),
+	// and whether we've stopped asking - [APG]RoboCop[CL]
+	int g_iTSTotalSwitchFailures = 0;
+	bool g_bTSSwitchImpossible = false;
+
+
+	// Real entity classnames of TS weapons, learned from the weapon entities a
+	// bot owns, indexed by weapon id - [APG]RoboCop[CL]
+	char g_szTSWeaponClassname[MAX_WEAPONS][32] = {};
+}
+
 // safe - freeing... ??
 // shove in the POINTER to the pointer to free, so we can (nullify)
 // not used yet (I'm scared :P)
@@ -1560,18 +1580,77 @@ void CBot::SpawnInit(const bool bInit)
 	m_fUpgradeTime = 0.0f;
 
 	m_fHoldAttackTime = 0.0f;
+
+	// The Specialists weapon handling - [APG]RoboCop[CL]
+	m_fTSLastWeaponSwitch = 0.0f;
+	m_fTSNextBurstTime = 0.0f;
+	m_fTSNextIdleWeaponCheck = 0.0f;
+	m_fTSReloadStartTime = 0.0f;
+
+	m_iTSReloadWeaponId = 0;
+	m_iTSPendingWeaponId = 0;
+	m_fTSSwitchOrderTime = 0.0f;
+	m_iTSSwitchAttempts = 0;
+	m_iTSPrevWeaponId = 0;
+	m_iTSConfirmedWeaponId = 0;
+
+	m_fTSGrenadeThrowTime = 0.0f;
+
+	m_vTSGrenadeTarget = Vector(0, 0, 0);
+
+	m_bTSGrenadeSeen = false;
+
+	m_fTSEvadeUntil = 0.0f;
+
+	m_szTSLastUnknownModel = nullptr;
+	m_vTSPunchPeak = Vector(0, 0, 0);
+
+	m_iTSPunchWeaponId = 0;
+	m_iTSPunchSamples = 0;
+
+	m_fTSPunchLastSeen = 0.0f;
+
+	m_iTSShotsFired = 0;
+	m_iTSPunchBurstShots = 0;
+
+	m_bTSPunchSeen = false;
+	m_bTSPunchReported = false;
+	m_bTSSwitchUnverified = false;
+
+	m_iTSLastSwitchMethod = TS_SWITCH_WEAPONSELECT;
+
+	m_fTSLastFirePress = 0.0f;
+	m_fTSFireHeldSince = 0.0f;
+	m_fTSLastShotTime = 0.0f;
+	m_iTSBurstStartShots = 0;
+	m_fTSWeaponAdoptedTime = 0.0f;
+	m_fTSWeaponLostTime = 0.0f;
+
+	m_iTSCreditMethod = -1;
+
+	m_fTSCreditTime = 0.0f;
+
+	m_iTSPendingSelectSend = 0;
+	m_fTSNextOwnedScan = 0.0f;
+
 	m_iGear = 0;
+
 	m_bNotFollowingWaypoint = false;
+
 	m_fLastNoMove = 0.0f;
+
 	m_iVisUpdateRevs = 0;
+
 	m_fUpTime = 0.0f;
 	m_fAttemptEvolveTime = 0.0f;
 	m_fLookForBuildableTime = 0.0f;
 	//	m_iLastCurrentWaypoint = -1;
 	m_fNextBuildTime = 0.0f;
 	m_fNextUseVGUI = 0.0f;
+
 	m_bSaidInPosition = false;
 	m_bSaidMoveOut = false;
+
 	m_fNextClearFailedGoals = 0.0f;
 
 	// Science and Industry per-bot state
@@ -1583,6 +1662,12 @@ void CBot::SpawnInit(const bool bInit)
 	{
 		m_bHasAskedForOrder = false;
 		m_fRespawnTime = 0.0f;
+
+		// TS re-sends WeaponInfo for each gun picked up on spawn, so forget last life's guns
+		// or a dry rifle from before death still skews weapon choice - [APG]RoboCop[CL]
+		if (gBotGlobals.IsMod(MOD_TS))
+			m_Weapons.RemoveWeapons();
+
 		CBotTask TypeMessageTask;
 
 		if (!m_Tasks.NoTasksLeft())
@@ -1774,6 +1859,7 @@ void CBot::SpawnInit(const bool bInit)
 	//m_bGotEnemyPath = false;
 
 	m_fLastCallRunPlayerMove = 0.0f;
+	m_fMsecRemainder = 0.0f;
 
 	m_pPickupEntity = nullptr;
 
@@ -3220,9 +3306,8 @@ void CBot::Think()
 
 			if (!gBotGlobals.IsConfigSettingOn(BOT_CONFIG_TS_KUNGFU))
 			{
-				UTIL_makeTSweapon(m_pEdict, static_cast<TSWeapon>(static_cast<int>(m_pTSWeaponSelect->get(0) * 35)));
-				UTIL_makeTSweapon(m_pEdict, static_cast<TSWeapon>(static_cast<int>(m_pTSWeaponSelect->get(1) * 35)));
-				UTIL_makeTSweapon(m_pEdict, static_cast<TSWeapon>(static_cast<int>(m_pTSWeaponSelect->get(2) * 35)));
+				// one primary + one pistol (+ maybe a light extra), weight-capped
+				TSBuyLoadout();
 			}
 
 			RemoveCondition(BOT_CONDITION_DONT_CLEAR_OBJECTIVES);
@@ -3531,54 +3616,17 @@ void CBot::Think()
 				RunForCover(traceResult.vecEndPos, /* immediate */ true);
 			}
 
-			// cant get Damage message, do it manually
-			if (!m_pEnemy && pev->health < m_fPrevHealth)
-			{
-				UTIL_MakeVectors(pev->v_angle);
-				constexpr float lookBehindDistance = 128.0f;
-				Vector lookBehindOrigin = GetGunPosition() - gpGlobals->v_forward * lookBehindDistance;
-				BotEvent(BOT_EVENT_HURT, nullptr, nullptr, lookBehindOrigin);
-			}
+			// Hurt with no enemy in sight: look around. The Damage message (all mods) already
+			// turns the bot towards the real origin - [APG]RoboCop[CL]
+			if (!m_pEnemy && pev->health < m_fPrevHealth &&
+				m_fHurtTime + BOT_FACE_HURT_TIME < gpGlobals->time &&
+				m_CurrentLookTask == BOT_LOOK_TASK_NEXT_WAYPOINT)
+				m_CurrentLookTask = BOT_LOOK_TASK_LOOK_AROUND;
 		}
 
-		// Handle weapon reload/switch during combat
-		if (m_pCurrentWeapon && !m_pCurrentWeapon->IsMelee())
-		{
-			const bool bClipEmpty = m_pCurrentWeapon->ClipIsEmpty();
-			const bool bCanReload = m_pCurrentWeapon->CanReload();
-			const bool bOutOfAmmo = m_pCurrentWeapon->OutOfAmmo();
-
-			// If current weapon's clip is empty
-			if (bClipEmpty)
-			{
-				// Try to switch to another weapon with ammo first during combat
-				if (m_pEnemy)
-				{
-					const int iBestWeapon = m_Weapons.GetBestWeaponId(this, m_pEnemy);
-
-					// Found a different weapon that's ready to fire
-					if (iBestWeapon != 0 && iBestWeapon != m_pCurrentWeapon->GetID())
-					{
-						SwitchWeapon(static_cast<byte>(iBestWeapon));
-					}
-					// No alternative weapon, must reload current
-					else if (bCanReload && !bOutOfAmmo)
-					{
-						pev->button |= IN_RELOAD;
-					}
-				}
-				// Not in combat, safe to reload
-				else if (bCanReload && !bOutOfAmmo)
-				{
-					pev->button |= IN_RELOAD;
-				}
-			}
-			// Proactive reload: low on ammo and not in combat
-			else if (!m_pEnemy && m_pCurrentWeapon->LowOnAmmo() && bCanReload)
-			{
-				pev->button |= IN_RELOAD;
-			}
-		}
+		// Ammo housekeeping: swap guns on a dry clip, reload when it's quiet, shed empty guns.
+		// See TSWeaponThink() - [APG]RoboCop[CL]
+		TSWeaponThink();
 	}
 	break;
 	case MOD_GEARBOX:
@@ -7214,34 +7262,34 @@ bool CBot::SwitchWeapon(const byte iId)
 	{
 		if (gBotGlobals.IsMod(MOD_TS))
 		{
-			usercmd_t user;
+			// Given up on changing weapon: say so rather than start another
+			// order that will only time out
+			if (g_bTSSwitchImpossible)
+				return false;
 
-			user.lerp_msec = 0;
-			user.msec = 0;
-			user.viewangles = pev->v_angle;
-			user.forwardmove = 0;
-			user.sidemove = 0;
-			user.upmove = 0;
-			user.lightlevel = 127;
-			user.buttons = 0;
-			user.impulse = 0;
-			user.weaponselect = iId;
-			user.impact_index = 0;
-			user.impact_position = Vector(0, 0, 0);
-			// send a client update command
-#ifndef RCBOT_META_BUILD
-			CmdStart(m_pEdict, &user, 0);
-			CmdEnd(m_pEdict);
-#else
-			MDLL_CmdStart(m_pEdict, &user, 0);
-			MDLL_CmdEnd(m_pEdict);
-#endif
-			if (gBotGlobals.IsMod(MOD_TS))
+			m_iTSLastSwitchMethod = g_iTSSwitchMethod >= 0 ? g_iTSSwitchMethod : TS_SWITCH_WEAPONSELECT;
+			TSSendWeaponSelect(iId, m_iTSLastSwitchMethod);
+
+			if (iId != m_iTSPendingWeaponId)
 			{
-				// hack
+				m_iTSPendingWeaponId = iId;
+				m_fTSSwitchOrderTime = gpGlobals->time;
+				m_iTSSwitchAttempts = 1;
+				m_bTSSwitchUnverified = false;
+				TSDebug("switch ordered: %d -> %d (viewmodel \"%s\")",
+					m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0, iId, STRING(pev->viewmodel));
+			}
+
+			// The game confirms the change through the view model, which TSSyncHeldWeapon() reads
+			// every think. If the model can't be read, assume it worked but mark it unverified
+			// so it can't credit a switch route - [APG]RoboCop[CL]
+			if (TS_HeldWeaponIdFromModel(m_pEdict) == 0)
+			{
 				m_pCurrentWeapon = m_Weapons.GetWeapon(iId);
 				if (m_pCurrentWeapon->GetID() == 0)
 					m_pCurrentWeapon->SetWeapon(iId, nullptr);
+
+				m_bTSSwitchUnverified = true;
 			}
 		}
 		// DMC weapon switching
@@ -8647,7 +8695,7 @@ bool CBot::CanPickup(const edict_t* pPickup) const
 		if (std::strncmp(szClassname, "ts_powerup", 10) == 0)
 			return true;
 		if (std::strcmp(szClassname, "ts_groundweapon") == 0)
-			return true;
+			return TSWantsPickup(pPickup);
 	}
 	break;
 	case MOD_AHL:
@@ -9072,10 +9120,27 @@ void CBot::RunPlayerMove()
 		}
 	}*/
 
+	// A usercmd weapon change must reach the mod as a real client's does: CmdStart, the move,
+	// then CmdEnd, with this frame's msec - [APG]RoboCop[CL]
+	const bool bSendWeaponSelect = gBotGlobals.IsMod(MOD_TS) && m_iTSPendingSelectSend > 0;
+
+	if (bSendWeaponSelect)
+		TSSendPendingWeaponSelect();
+
 	//TODO: Don't convert `pev->button` and `pev->impulse` into C++ casts
 	//otherwise TS bots won't stunt dive [APG]RoboCop[CL]
 	(*g_engfuncs.pfnRunPlayerMove)(m_pEdict, pev->angles, m_fMoveSpeed, m_fStrafeSpeed, m_fUpSpeed, pev->button,
 		pev->impulse, m_iMsecVal);
+
+	if (bSendWeaponSelect)
+	{
+#ifndef RCBOT_META_BUILD
+		CmdEnd(m_pEdict);
+#else
+		MDLL_CmdEnd(m_pEdict);
+#endif
+		m_iTSPendingSelectSend = 0;
+	}
 
 	// Diagnostic: uncomment to see per-tick movement values for the first bot only.
 	// Useful for chasing AHL-style stutter / speedhack symptoms. [APG]RoboCop[CL]
@@ -9311,8 +9376,13 @@ edict_t* CBot::FindEnemy()
 
 		if (m_pEnemy)
 		{
-			m_Tasks.RemoveSimilarTask(BOT_TASK_NORMAL_ATTACK);
-			AddPriorityTask(CBotTask(BOT_TASK_NORMAL_ATTACK, m_Tasks.GetNewScheduleId(), m_pEnemy));
+			// TS re-picks its enemy about once a second. Don't let that push an attack task in front
+			// of a cover schedule (reloading a dry gun or clearing a grenade) - [APG]RoboCop[CL]
+			if (!gBotGlobals.IsMod(MOD_TS) || !TSKeepingCover())
+			{
+				m_Tasks.RemoveSimilarTask(BOT_TASK_NORMAL_ATTACK);
+				AddPriorityTask(CBotTask(BOT_TASK_NORMAL_ATTACK, m_Tasks.GetNewScheduleId(), m_pEnemy));
+			}
 
 			EnemyFound(m_pEnemy);
 		}
@@ -11614,6 +11684,12 @@ void CBot::RunForCover(const Vector& vOrigin, const bool bDoItNow, int iSchedule
 			AddPriorityTask(CBotTask(BOT_TASK_RELOAD, iScheduleId, nullptr, 1));
 			bReloading = true;
 		}
+		// TS: press reload again on reaching cover in case the first press was swallowed while
+		// the gun was cycling. Tasks run front-first, so this sits between the path and the crouch - [APG]RoboCop[CL]
+		else if (gBotGlobals.IsMod(MOD_TS) && m_pCurrentWeapon && m_pCurrentWeapon->NeedToReload())
+		{
+			AddPriorityTask(CBotTask(BOT_TASK_RELOAD, iScheduleId));
+		}
 
 		// cover waypoint valid and not already heading to this waypoint...?
 		if (m_iWaypointGoalIndex != iCoverWpt)
@@ -12523,8 +12599,20 @@ void CBot::DoTasks()
 					m_fSearchEnemyTime = gpGlobals->time + 0.5f;
 				}
 
+				// TS: nothing to reload with (or a blade in hand), so move on - [APG]RoboCop[CL]
+				if (gBotGlobals.IsMod(MOD_TS) && !m_pCurrentWeapon->CanReload())
+				{
+					bDone = true;
+					break;
+				}
+
 				if (RANDOM_LONG(0, 100) > 0)
-					Reload();
+				{
+					if (gBotGlobals.IsMod(MOD_TS))
+						TSPressReload();
+					else
+						Reload();
+				}
 
 				if (m_CurrentTask->TaskInt() == 0)
 				{
@@ -13123,6 +13211,46 @@ void CBot::DoTasks()
 		}
 		break;
 		case BOT_TASK_DROP_WEAPON:
+			if (gBotGlobals.IsMod(MOD_TS))
+			{
+				// TS drops whatever is in hand: get the empty gun out, give the mod a moment, then drop it.
+				// Never mid-fight - [APG]RoboCop[CL]
+				const int iDropId = m_CurrentTask->TaskInt() ? m_CurrentTask->TaskInt() : (m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0);
+				const CBotWeapon* pDrop = m_Weapons.GetWeapon(iDropId);
+
+				if (m_pEnemy || HasCondition(BOT_CONDITION_SEE_ENEMY))
+				{
+					bTaskFailed = true;
+					break;
+				}
+
+				if (pDrop == nullptr || !pDrop->HasWeapon(m_pEdict) || pDrop->IsMelee())
+				{
+					bDone = true;
+					break;
+				}
+
+				if (!IsCurrentWeapon(iDropId))
+				{
+					if (!SwitchWeapon(static_cast<byte>(iDropId)))
+						bTaskFailed = true;
+					else
+						m_CurrentTask->SetFloat(gpGlobals->time + 0.6f);
+
+					break;
+				}
+
+				if (m_CurrentTask->TaskFloat() > gpGlobals->time)
+					break;
+
+				FakeClientCommand(m_pEdict, "drop");
+				m_Weapons.RemoveWeapon(iDropId);
+				m_pCurrentWeapon = m_Weapons.GetWeapon(static_cast<int>(TSWeapon::KungFu));
+				m_fTSNextIdleWeaponCheck = 0.0f; // get the next gun out straight away
+				bDone = true;
+				break;
+			}
+
 			FakeClientCommand(m_pEdict, "drop");
 			bDone = true;
 			break;
@@ -15240,7 +15368,51 @@ if ( !HasUser4Mask(MASK_UPGRADE_9) )
 
 					weap_id = static_cast<float>(iweapid) / static_cast<float>(MAX_WEAPONS);
 
-					if (!m_pCurrentWeapon || (m_pCurrentWeapon->GetID() == 34 || m_pCurrentWeapon->GetID() == 35 || m_pCurrentWeapon->GetID() == 36 || m_pCurrentWeapon->GetID() == 25))
+					// Ammo first: on a dry clip swap to a loaded gun, or if there's none, break off to cover
+					// and reload. Never keep pulling the trigger on an empty gun - [APG]RoboCop[CL]
+					if (m_pCurrentWeapon && !m_pCurrentWeapon->IsMelee() && m_pCurrentWeapon->ClipIsEmpty())
+					{
+						// 0 when the mod won't let us change weapon, so the bot
+						// goes straight to taking cover and reloading instead.
+						const int iSwitch = TSCanSwitchWeapons() ? TSEmergencyWeaponId(fEnemyDist) : 0;
+
+						if (iSwitch && !IsCurrentWeapon(iSwitch) && m_fTSLastWeaponSwitch + TS_WEAPON_SWITCH_COOLDOWN < gpGlobals->time)
+						{
+							TSDebug("clip of %d empty: emergency switch to %d (enemy %.0f units)", m_pCurrentWeapon->GetID(), iSwitch, fEnemyDist);
+							SwitchWeapon(static_cast<byte>(iSwitch));
+							m_fTSLastWeaponSwitch = gpGlobals->time;
+							break;
+						}
+
+						if (m_pCurrentWeapon->CanReload())
+						{
+							// nothing loaded to fall back on: get out of the line of fire
+							if (m_fTSReloadStartTime == 0.0f)
+								TSDebug("clip of %d empty, nothing else loaded: cover + reload (reserve %d)", m_pCurrentWeapon->GetID(), m_pCurrentWeapon->getReserve());
+
+							RunForCover(vEnemyOrigin);
+							TSPressReload();
+							decideJumpDuckStrafe(fEnemyDist, vEnemyOrigin);
+							break;
+						}
+
+						// Completely dry with nothing else ready: fight on with a blade
+						// or fists, and shed the dead weight once it's quiet.
+						TSQueueEmptyWeaponDrop(m_pCurrentWeapon->GetID());
+
+						if (TSCanSwitchWeapons() && m_fTSLastWeaponSwitch + TS_WEAPON_SWITCH_COOLDOWN < gpGlobals->time)
+						{
+							// a range of 0 skips every gun, leaving the best held melee weapon
+							const int iMelee = m_Weapons.GetTSReadyWeaponId(this, 0.0f, m_pCurrentWeapon->GetID(), true);
+
+							TSDebug("gun %d dry, no reserve: going melee (%d)", m_pCurrentWeapon->GetID(), iMelee ? iMelee : static_cast<int>(TSWeapon::KungFu));
+							SwitchWeapon(static_cast<byte>(iMelee ? iMelee : static_cast<int>(TSWeapon::KungFu)));
+							m_fTSLastWeaponSwitch = gpGlobals->time;
+						}
+						break;
+					}
+
+					if (!m_pCurrentWeapon || TS_GetWeaponClass(m_pCurrentWeapon->GetID()) == TSWeaponClass::Melee)
 					{
 						/*	if ( fEnemyDist < 100 )
 							{
@@ -15315,23 +15487,81 @@ if ( !HasUser4Mask(MASK_UPGRADE_9) )
 							m_pTSWeaponSelect->set(8+iweapid,0.5f);
 						*/
 
-						if (m_pCurrentWeapon && m_pCurrentWeapon->NeedToReload())
-						{
-							RunForCover(vEnemyOrigin);
-							Reload(); // reload the weapon [APG]RoboCop[CL]
-						}
-						else if (m_fHoldAttackTime > gpGlobals->time || RANDOM_LONG(0, 100) < 90)
-						{
-							//	if ( DotProductFromOrigin(&vEnemyOrigin) > 0.8 )
-							//	{
-							//m_fNextAttackTime = gpGlobals->time + m_fReactionTime;
+						// Fire only with rounds in the clip (empty is handled above); automatics burst at range - [APG]RoboCop[CL]
+						const bool bGrenade = TS_GetWeaponClass(iweapid) == TSWeaponClass::Grenade;
+						const float fRecoil = TS_GetWeaponRecoil(iweapid);
+						// Bursts depend on how hard the gun kicks, not on it being automatic. Up close a bot still hoses - [APG]RoboCop[CL]
+						const bool bBurstRange = TS_IsAutomatic(iweapid) && fEnemyDist > TS_BURST_FIRE_RANGE &&
+							fRecoil > 0.0f;
+						bool bHoldFire = false;
+						bool bBackingOff = false;
 
-							//if ( bAttack )
-							PrimaryAttack();
-							//	}
+						if (bGrenade)
+						{
+							// Only throw at a sensible range, one at a time. TSWeaponThink() swaps to a gun otherwise
+							bHoldFire = fEnemyDist < TS_GRENADE_MIN_RANGE || fEnemyDist > TS_GRENADE_MAX_RANGE ||
+								m_fTSGrenadeThrowTime + TS_GRENADE_REARM_TIME > gpGlobals->time;
+
+							// Too close to throw, with nothing else to reach for: back away towards throwing range now.
+							// RunForCover() and the fallback below can leave the bot standing still - [APG]RoboCop[CL]
+							if (fEnemyDist < TS_GRENADE_MIN_RANGE)
+							{
+								bBackingOff = true;
+
+								Vector vAway = pev->origin - vEnemyOrigin;
+								vAway.z = 0.0f;
+
+								if (vAway.Length() > 1.0f)
+									SetMoveVector(pev->origin + vAway.Normalize() * 400.0f);
+
+								if (!m_Tasks.HasSchedule(BOT_SCHED_RUN_FOR_COVER))
+									RunForCover(vEnemyOrigin);
+
+								// Stops TS's once-a-second enemy re-pick shoving the retreat aside
+								m_fTSEvadeUntil = gpGlobals->time + 1.5f;
+							}
+						}
+						else if (m_pCurrentWeapon && m_pCurrentWeapon->ClipIsEmpty())
+							bHoldFire = true;
+						else if (bBurstRange)
+						{
+							if (m_fTSNextBurstTime > gpGlobals->time)
+								bHoldFire = true;
+							else
+							{
+								// how many rounds this gun can put out before the
+								// accumulated climb pulls it off target
+								const int iBurstMax = std::clamp(
+									static_cast<int>(TS_BURST_RECOIL_BUDGET / fRecoil), 2, 12);
+
+								if (m_iTSShotsFired - m_iTSBurstStartShots >= iBurstMax)
+								{
+									// heavier kick needs longer to settle
+									m_fTSNextBurstTime = gpGlobals->time + 0.15f + fRecoil * 0.05f;
+									m_iTSBurstStartShots = m_iTSShotsFired;
+									bHoldFire = true;
+								}
+							}
 						}
 
-						if (fEnemyDist < 256.0f)
+						if (!bHoldFire && (m_fHoldAttackTime > gpGlobals->time || RANDOM_LONG(0, 100) < 90))
+						{
+							if (PrimaryAttack())
+							{
+								if (bGrenade)
+								{
+									m_fTSGrenadeThrowTime = gpGlobals->time;
+									m_vTSGrenadeTarget = vEnemyOrigin;
+									m_bTSGrenadeSeen = false;
+									TSDebug("throwing grenade at enemy %.0f units away", fEnemyDist);
+								}
+								else
+									TSNoteFiring();
+							}
+						}
+
+						// Not while backing away from a grenade we can't throw: it would undo the retreat - [APG]RoboCop[CL]
+						if (!bBackingOff && fEnemyDist < 256.0f)
 						{
 							//------------------
 							SetMoveVector(m_vLowestEnemyCostVec);
@@ -17070,6 +17300,999 @@ void CBot::decideJumpDuckStrafe(const float fEnemyDist, const Vector& vEnemyOrig
 	inputs.clear();
 
 	m_bUsedMelee = true;
+}
+
+// ---- The Specialists weapon handling [APG]RoboCop[CL] ----
+
+// Spawn the loadout from the weapon-select GA genes: 0 primary, 1 pistol, 2 extra.
+// Gene ranges match the old scheme so existing tsweaps.rld files still load - [APG]RoboCop[CL]
+void CBot::TSBuyLoadout() const
+{
+	if (m_pTSWeaponSelect == nullptr)
+		return;
+
+	static constexpr std::array<TSWeapon, 16> s_Primaries = { // light -> heavy
+		TSWeapon::Ump45, TSWeapon::Skorpion, TSWeapon::MiniUzi, TSWeapon::Sawedoff,
+		TSWeapon::MP5K, TSWeapon::MP5SD, TSWeapon::HKPdw,
+		TSWeapon::BenelliM3, TSWeapon::Mossberg500, TSWeapon::Spas12, TSWeapon::M4A1,
+		TSWeapon::Ak47, TSWeapon::SteyrAug, TSWeapon::M16A4, TSWeapon::AkimboUzis, TSWeapon::Usas12 };
+
+	static constexpr std::array<TSWeapon, 10> s_Pistols = { // light -> heavy
+		TSWeapon::Glock18, TSWeapon::Glock20, TSWeapon::FiveSeven, TSWeapon::SocomMk23, TSWeapon::RugerMk1,
+		TSWeapon::DesertEagle, TSWeapon::RagingBull,
+		TSWeapon::AkimboBerettas, TSWeapon::Akimbocolts, TSWeapon::AkimboSocoms };
+
+	// gene -> list index, stepping back to lighter entries until one fits the budget
+	const auto pickFrom = [](const auto& list, const float fGene, const int iMaxWeight) -> TSWeapon
+	{
+		const float fClamped = std::clamp(fGene, 0.0f, 0.999f);
+		int iIndex = static_cast<int>(fClamped * static_cast<float>(list.size()));
+
+		while (iIndex > 0 && TS_GetWeaponWeight(static_cast<int>(list[static_cast<std::size_t>(iIndex)])) > iMaxWeight)
+			--iIndex;
+
+		return list[static_cast<std::size_t>(iIndex)];
+	};
+
+	const int iLightestPistol = TS_GetWeaponWeight(static_cast<int>(s_Pistols[0]));
+
+	const TSWeapon iPrimary = pickFrom(s_Primaries, m_pTSWeaponSelect->get(0), TS_MAX_LOADOUT_WEIGHT - iLightestPistol);
+	int iWeight = TS_GetWeaponWeight(static_cast<int>(iPrimary));
+
+	const TSWeapon iPistol = pickFrom(s_Pistols, m_pTSWeaponSelect->get(1), TS_MAX_LOADOUT_WEIGHT - iWeight);
+	iWeight += TS_GetWeaponWeight(static_cast<int>(iPistol));
+
+	// Extra item only within budget, and never once TS has refused weapon switching: a grenade
+	// or blade the bot can't trade out of is worse than nothing - [APG]RoboCop[CL]
+	const float fExtra = m_pTSWeaponSelect->get(2);
+	TSWeapon iExtra = static_cast<TSWeapon>(0);
+
+	if (TSCanSwitchWeapons())
+	{
+		if (fExtra > 0.8f)
+			iExtra = TSWeapon::Katana;
+		else if (fExtra > 0.4f)
+			iExtra = TSWeapon::M61Grenade;
+
+		if (iExtra != static_cast<TSWeapon>(0) && iWeight + TS_GetWeaponWeight(static_cast<int>(iExtra)) > TS_MAX_LOADOUT_WEIGHT)
+			iExtra = static_cast<TSWeapon>(0);
+	}
+
+	// Order matters: TS deploys whatever it was handed last, so the primary goes last and the
+	// bot spawns holding a gun. bot_weapons.ini priorities can't help: they only steer a switch - [APG]RoboCop[CL]
+	if (iExtra != static_cast<TSWeapon>(0))
+		UTIL_makeTSweapon(m_pEdict, iExtra);
+
+	UTIL_makeTSweapon(m_pEdict, iPistol);
+	UTIL_makeTSweapon(m_pEdict, iPrimary);
+}
+
+int CBot::TSEmergencyWeaponId(const float fEnemyDist) const
+{
+	const int iCurrent = m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0;
+
+	return m_Weapons.GetTSReadyWeaponId(this, fEnemyDist, iCurrent, true);
+}
+
+void CBot::TSPressReload()
+{
+	if (m_pCurrentWeapon == nullptr || m_pCurrentWeapon->IsMelee())
+		return;
+
+	Reload();
+
+	if (!m_pCurrentWeapon->ClipIsEmpty())
+	{
+		m_fTSReloadStartTime = 0.0f;
+		return;
+	}
+
+	const int iId = m_pCurrentWeapon->GetID();
+
+	if (m_fTSReloadStartTime == 0.0f || m_iTSReloadWeaponId != iId)
+	{
+		m_fTSReloadStartTime = gpGlobals->time;
+		m_iTSReloadWeaponId = iId;
+	}
+	else if (m_fTSReloadStartTime + TS_RELOAD_TIMEOUT < gpGlobals->time)
+	{
+		// No ClipInfo or WeaponInfo after the reload: assume it went through rather than leave
+		// the bot thinking its gun is empty
+		const int iClip = std::min(m_pCurrentWeapon->getMaxClip(), std::max(0, m_pCurrentWeapon->getReserve()));
+
+		m_pCurrentWeapon->UpdateWeapon(iClip);
+		m_pCurrentWeapon->adjustReserve(-iClip);
+		m_fTSReloadStartTime = 0.0f;
+	}
+}
+
+void CBot::TSQueueEmptyWeaponDrop(const int iWeaponId)
+{
+	if (iWeaponId <= 0 || iWeaponId >= MAX_WEAPONS)
+		return;
+
+	const CBotWeapon* pWeapon = m_Weapons.GetWeapon(iWeaponId);
+
+	if (pWeapon == nullptr || !pWeapon->HasWeapon(m_pEdict) || pWeapon->IsMelee() || !pWeapon->OutOfAmmo())
+		return;
+
+	// keep it if it's the only gun we have - an empty gun is still a threat to look at
+	if (m_Weapons.GetTSReadyWeaponId(this, -1.0f, iWeaponId, false) == 0 &&
+		m_Weapons.GetTSWeaponNeedingReload(iWeaponId) == 0)
+		return;
+
+	if (m_Tasks.HasTask(BOT_TASK_DROP_WEAPON))
+		return;
+
+	// normal (not priority) task: it runs once the current business is done
+	AddTask(CBotTask(BOT_TASK_DROP_WEAPON, 0, nullptr, iWeaponId));
+}
+
+void CBot::TSWeaponThink()
+{
+	// What is really in the bot's hands, and any grenade about to go off nearby,
+	// both come before any ammo decision.
+	TSSyncHeldWeapon();
+	TSTrackPunchAngle();
+	TSUpdateClipEstimate();
+	TSCheckGrenades();
+
+	// Learn real weapon classnames only while the switch route is still unknown - [APG]RoboCop[CL]
+	if (g_iTSSwitchMethod < 0 && !g_bTSSwitchImpossible)
+		TSScanOwnedWeapons();
+
+	if (m_pCurrentWeapon == nullptr)
+		return;
+
+	// Just took this weapon from the view model and its WeaponInfo hasn't
+	// arrived: every count reads zero, which is not the same as empty.
+	if (m_fTSWeaponAdoptedTime + 0.5f > gpGlobals->time &&
+		m_pCurrentWeapon->getClip() <= 0 && m_pCurrentWeapon->getReserve() <= 0)
+		return;
+
+	const bool bEnemyVisible = m_pEnemy != nullptr && HasCondition(BOT_CONDITION_SEE_ENEMY);
+	const float fEnemyDist = m_pEnemy ? DistanceFrom(EntityOrigin(m_pEnemy)) : -1.0f;
+	const bool bCanSwitch = TSCanSwitchWeapons() && m_fTSLastWeaponSwitch + TS_WEAPON_SWITCH_COOLDOWN < gpGlobals->time;
+	const TSWeaponClass iClass = TS_GetWeaponClass(m_pCurrentWeapon->GetID());
+
+	if (iClass == TSWeaponClass::Grenade || iClass == TSWeaponClass::Explosive)
+	{
+		// A grenade in hand is only right with an enemy at throwing range and nothing in the air.
+		// Otherwise get a gun out, or fists if the enemy is close
+		const bool bThrowRange = bEnemyVisible && fEnemyDist >= TS_GRENADE_MIN_RANGE && fEnemyDist <= TS_GRENADE_MAX_RANGE;
+
+		if ((!bThrowRange || m_fTSGrenadeThrowTime + TS_GRENADE_REARM_TIME > gpGlobals->time) && bCanSwitch)
+		{
+			int iSwap = m_Weapons.GetTSReadyWeaponId(this, -1.0f, 0, false);
+
+			if (iSwap == 0 && bEnemyVisible && fEnemyDist < TS_GRENADE_MIN_RANGE)
+				iSwap = static_cast<int>(TSWeapon::KungFu);
+
+			// Nothing to say if that change is already being asked for
+			if (iSwap && !IsCurrentWeapon(iSwap) && iSwap != m_iTSPendingWeaponId)
+			{
+				TSDebug("grenade in hand is wrong here (enemy %.0f units): switching to %d", fEnemyDist, iSwap);
+				SwitchWeapon(static_cast<byte>(iSwap));
+				m_fTSLastWeaponSwitch = gpGlobals->time;
+			}
+		}
+		return;
+	}
+
+	if (m_pCurrentWeapon->IsMelee())
+	{
+		// Fists or a blade in hand with a loaded gun in the bag: get the gun
+		// out unless we are already toe to toe.
+		if ((!bEnemyVisible || fEnemyDist > TS_MELEE_EMERGENCY_RANGE) && bCanSwitch)
+		{
+			const int iGun = m_Weapons.GetTSReadyWeaponId(this, -1.0f, 0, false);
+
+			if (iGun && !IsCurrentWeapon(iGun) && iGun != m_iTSPendingWeaponId)
+			{
+				TSDebug("holding melee %d with gun %d loaded: drawing it", m_pCurrentWeapon->GetID(), iGun);
+				SwitchWeapon(static_cast<byte>(iGun));
+				m_fTSLastWeaponSwitch = gpGlobals->time;
+			}
+		}
+		return;
+	}
+
+	const bool bCanReload = m_pCurrentWeapon->CanReload();
+
+	if (m_pCurrentWeapon->ClipIsEmpty())
+	{
+		if (bEnemyVisible)
+		{
+			// Safety net for a clip running dry outside the attack task. With switching ruled out
+			// there's nothing to swap to, so this falls through to the reload below
+			const int iSwitch = TSCanSwitchWeapons() ? TSEmergencyWeaponId(fEnemyDist) : 0;
+
+			// Reloading beats swapping to fists, so once a reload is under way
+			// let it finish rather than flip-flopping between the two.
+			const bool bReloadStarted = m_fTSReloadStartTime > 0.0f && bCanReload;
+
+			if (iSwitch && !IsCurrentWeapon(iSwitch) && iSwitch != m_iTSPendingWeaponId &&
+				!(bReloadStarted && TS_GetWeaponClass(iSwitch) == TSWeaponClass::Melee))
+			{
+				if (bCanSwitch)
+				{
+					TSDebug("safety net: clip of %d empty, switching to %d", m_pCurrentWeapon->GetID(), iSwitch);
+					SwitchWeapon(static_cast<byte>(iSwitch));
+					m_fTSLastWeaponSwitch = gpGlobals->time;
+				}
+			}
+			else if (bCanReload)
+			{
+				if (!m_Tasks.HasSchedule(BOT_SCHED_RUN_FOR_COVER))
+					RunForCover(EntityOrigin(m_pEnemy));
+
+				if (m_fTSReloadStartTime == 0.0f)
+					TSDebug("safety net: clip of %d empty, reloading under fire (reserve %d)", m_pCurrentWeapon->GetID(), m_pCurrentWeapon->getReserve());
+
+				TSPressReload();
+			}
+		}
+		else if (bCanReload)
+		{
+			if (m_fTSReloadStartTime == 0.0f)
+				TSDebug("quiet: reloading empty %d (reserve %d)", m_pCurrentWeapon->GetID(), m_pCurrentWeapon->getReserve());
+
+			TSPressReload();
+		}
+		else if (m_pCurrentWeapon->OutOfAmmo())
+		{
+			// Bone dry: another gun out, and shed the dead weight later
+			const int iGun = m_Weapons.GetTSReadyWeaponId(this, -1.0f, m_pCurrentWeapon->GetID(), false);
+
+			TSQueueEmptyWeaponDrop(m_pCurrentWeapon->GetID());
+
+			if (iGun && bCanSwitch)
+			{
+				TSDebug("gun %d is dry: switching to %d", m_pCurrentWeapon->GetID(), iGun);
+				SwitchWeapon(static_cast<byte>(iGun));
+				m_fTSLastWeaponSwitch = gpGlobals->time;
+			}
+		}
+
+		return;
+	}
+
+	m_fTSReloadStartTime = 0.0f;
+
+	// Rounds in the clip. Nothing more to do while an enemy is about.
+	if (m_pEnemy != nullptr || m_fLastSeeEnemyTime + TS_SAFE_RELOAD_DELAY > gpGlobals->time)
+		return;
+
+	// Quiet: top up a part-used clip, like a player does after a fight
+	if (bCanReload && m_pCurrentWeapon->LowOnClip())
+	{
+		TSPressReload();
+		return;
+	}
+
+	if (m_fTSNextIdleWeaponCheck > gpGlobals->time)
+		return;
+
+	m_fTSNextIdleWeaponCheck = gpGlobals->time + RANDOM_FLOAT(1.0f, 2.0f);
+
+	const int iCurrentId = m_pCurrentWeapon->GetID();
+
+	// Any dry gun in the bag goes once there's something else to shoot with
+	for (int i = 1; i < MAX_WEAPONS; i++)
+	{
+		if (i != iCurrentId)
+			TSQueueEmptyWeaponDrop(i);
+	}
+
+	// Other guns with empty clips get reloaded too, then settle on the best one
+	int iSwitchTo = m_Weapons.GetTSWeaponNeedingReload(iCurrentId);
+
+	if (iSwitchTo == 0)
+	{
+		const int iBest = m_Weapons.GetTSReadyWeaponId(this, -1.0f, 0, false);
+
+		if (iBest && iBest != iCurrentId && TS_GetWeaponPriority(iBest) > TS_GetWeaponPriority(iCurrentId))
+			iSwitchTo = iBest;
+	}
+
+	// Nothing to do if that change is already being asked for - [APG]RoboCop[CL]
+	if (iSwitchTo && bCanSwitch && iSwitchTo != m_iTSPendingWeaponId)
+	{
+		TSDebug("quiet: switching %d -> %d to reload it / hold the better gun", iCurrentId, iSwitchTo);
+		SwitchWeapon(static_cast<byte>(iSwitchTo));
+		m_fTSLastWeaponSwitch = gpGlobals->time;
+	}
+}
+
+// Console output for "rcbot debug weapon 1": every TS weapon message and decision - [APG]RoboCop[CL]
+void CBot::TSDebug(const char* fmt, ...) const
+{
+	if (!gBotGlobals.IsDebugLevelOn(BOT_DEBUG_WEAPON_LEVEL))
+		return;
+
+	char szBuffer[256];
+	va_list argptr;
+
+	va_start(argptr, fmt);
+	vsnprintf(szBuffer, sizeof(szBuffer), fmt, argptr);
+	va_end(argptr);
+
+	BotMessage(nullptr, 0, "[TSWPN %6.1f %s] %s", gpGlobals->time, STRING(pev->netname), szBuffer);
+}
+
+// Never switch by writing m_pActiveItem in private data: the offset is guessed and it
+// crashed the server - [APG]RoboCop[CL]
+bool CBot::TSSendWeaponSelect(const int iId, const int iMethod)
+{
+	// TS has plenty of its own named commands, so a numeric weapon id is worth a try too - [APG]RoboCop[CL]
+	if (iMethod == TS_SWITCH_WEAPONID)
+	{
+		FakeClientCommand(m_pEdict, "weapon %d", iId);
+		return true;
+	}
+
+	if (iMethod == TS_SWITCH_SELECTWEAPON)
+	{
+		FakeClientCommand(m_pEdict, "selectweapon %d", iId);
+		return true;
+	}
+
+	char szName[32];
+	const bool bHasName = TS_WeaponBaseName(iId, szName, sizeof(szName));
+
+	// Every route but usercmd and lastinv needs a name. Return false without one so the
+	// caller moves on instead of burning a retry
+	if (!bHasName && iMethod != TS_SWITCH_WEAPONSELECT && iMethod != TS_SWITCH_LASTINV)
+		return false;
+
+	if (bHasName)
+	{
+		switch (iMethod)
+		{
+		case TS_SWITCH_CLASSNAME:
+			// A classname learned from the bot's own weapon entity wins; otherwise weapon_<mod name>
+			if (iId > 0 && iId < MAX_WEAPONS && g_szTSWeaponClassname[iId][0])
+				FakeClientCommand(m_pEdict, "%s", g_szTSWeaponClassname[iId]);
+			else
+				FakeClientCommand(m_pEdict, "weapon_%s", szName);
+			return true;
+		case TS_SWITCH_BARENAME:
+			FakeClientCommand(m_pEdict, "%s", szName);
+			return true;
+		case TS_SWITCH_TSW:
+			FakeClientCommand(m_pEdict, "tsw_%s", szName);
+			return true;
+		case TS_SWITCH_USE:
+			FakeClientCommand(m_pEdict, "use weapon_%s", szName);
+			return true;
+		default:
+			break;
+		}
+	}
+
+	// "lastinv" only ever reaches the previously held weapon, so it is worth
+	// sending only when that is what we are asking for.
+	if (iMethod == TS_SWITCH_LASTINV)
+	{
+		if (m_iTSPrevWeaponId != iId)
+			return false;
+
+		FakeClientCommand(m_pEdict, "lastinv");
+		return true;
+	}
+
+	// Queued rather than sent here: it has to be wrapped around this frame's
+	// player move, which RunPlayerMove() does.
+	m_iTSPendingSelectSend = iId;
+
+	return true;
+}
+
+// CmdStart carrying the queued weapon change, with this frame's msec. RunPlayerMove() calls
+// it just before the move and CmdEnd after, as the engine does for a real client - [APG]RoboCop[CL]
+void CBot::TSSendPendingWeaponSelect()
+{
+	usercmd_t user;
+
+	std::memset(&user, 0, sizeof(user));
+
+	user.lerp_msec = 0;
+	user.msec = m_iMsecVal;
+	user.viewangles = pev->v_angle;
+
+	user.forwardmove = m_fMoveSpeed;
+	user.sidemove = m_fStrafeSpeed;
+	user.upmove = m_fUpSpeed;
+
+	user.lightlevel = 127;
+	user.buttons = static_cast<unsigned short>(pev->button);
+	user.impulse = static_cast<byte>(pev->impulse);
+
+	user.weaponselect = static_cast<byte>(m_iTSPendingSelectSend);
+	user.impact_index = 0;
+	user.impact_position = Vector(0, 0, 0);
+
+#ifndef RCBOT_META_BUILD
+	CmdStart(m_pEdict, &user, 0);
+#else
+	MDLL_CmdStart(m_pEdict, &user, 0);
+#endif
+}
+
+// Sweep for weapon entities this bot owns, to learn TS's real classnames for TS_SWITCH_CLASSNAME.
+// Rarely finds any (TS kills the entity on hand-over); stops once the route search is over - [APG]RoboCop[CL]
+void CBot::TSScanOwnedWeapons()
+{
+	if (m_fTSNextOwnedScan > gpGlobals->time)
+		return;
+
+	m_fTSNextOwnedScan = gpGlobals->time + 1.0f;
+
+	for (int i = gpGlobals->maxClients + 1; i < gpGlobals->maxEntities; i++)
+	{
+		const edict_t* pEnt = INDEXENT(i);
+
+		if (pEnt == nullptr || pEnt->free || pEnt->v.owner != m_pEdict)
+			continue;
+
+		const char* szClassname = STRING(pEnt->v.classname);
+
+		if (szClassname == nullptr || !*szClassname)
+			continue;
+
+		const int iId = TS_GroundWeaponId(pEnt);
+
+		if (iId > 0 && iId < MAX_WEAPONS && !g_szTSWeaponClassname[iId][0])
+		{
+			snprintf(g_szTSWeaponClassname[iId], sizeof(g_szTSWeaponClassname[iId]), "%s", szClassname);
+			TSDebug(R"(weapon %d is entity "%s" (model "%s"))", iId, szClassname, STRING(pEnt->v.model));
+		}
+	}
+}
+
+// Ground truth for the current weapon: the view model the mod sets on deploy beats whatever
+// WeaponInfo or SwitchWeapon() last said. Also retries a pending switch order - [APG]RoboCop[CL]
+void CBot::TSSyncHeldWeapon()
+{
+	const int iHeld = TS_HeldWeaponIdFromModel(m_pEdict);
+
+	if (iHeld == 0)
+	{
+		// Unknown model: report it once so the model table can be extended
+		const char* szModel = STRING(pev->viewmodel);
+
+		if (szModel && *szModel && szModel != m_szTSLastUnknownModel)
+		{
+			m_szTSLastUnknownModel = szModel;
+			TSDebug(R"(unrecognised view model "%s" (weapon model "%s"))", szModel, STRING(pev->weaponmodel));
+		}
+	}
+	else
+	{
+		if (iHeld != m_iTSConfirmedWeaponId)
+		{
+			m_iTSPrevWeaponId = m_iTSConfirmedWeaponId;
+			m_iTSConfirmedWeaponId = iHeld;
+		}
+
+		if (!IsCurrentWeapon(iHeld))
+		{
+			if (CBotWeapon* pHeld = m_Weapons.GetWeapon(iHeld))
+			{
+				if (pHeld->GetID() == 0)
+					pHeld->SetWeapon(iHeld, nullptr);
+
+				pHeld->setHasWeapon(true);
+
+				TSDebug("actually holding %d, thought %d (view model \"%s\")",
+					iHeld, m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0, STRING(pev->viewmodel));
+
+				m_pCurrentWeapon = pHeld;
+
+				// No clip or reserve figures until WeaponInfo arrives. Note the time so the zeroes
+				// aren't read as "dry" and a full gun thrown away - [APG]RoboCop[CL]
+				m_fTSWeaponAdoptedTime = gpGlobals->time;
+			}
+		}
+	}
+
+	// Only take a credit once nothing was consumed either side of the switch to explain it - [APG]RoboCop[CL]
+	if (m_iTSCreditMethod >= 0 && m_fTSCreditTime + TS_SWITCH_CREDIT_DELAY < gpGlobals->time)
+	{
+		if (m_fTSWeaponLostTime + TS_AUTOSWITCH_GRACE < m_fTSCreditTime)
+		{
+			if (g_iTSSwitchMethod < 0)
+			{
+				g_iTSSwitchMethod = m_iTSCreditMethod;
+				BotMessage(nullptr, 0, "[RCBOT] TS weapon switching works through \"%s\" - using it from now on",
+					TSSwitchMethodName(g_iTSSwitchMethod));
+			}
+		}
+		else
+		{
+			TSDebug("not crediting \"%s\" after all - a weapon was consumed around that switch",
+				TSSwitchMethodName(m_iTSCreditMethod));
+		}
+
+		m_iTSCreditMethod = -1;
+	}
+
+	if (m_iTSPendingWeaponId == 0)
+		return;
+
+	// Only the view model confirms a switch; m_pCurrentWeapon proves nothing if we set it ourselves
+	if (iHeld == m_iTSPendingWeaponId || (IsCurrentWeapon(m_iTSPendingWeaponId) && !m_bTSSwitchUnverified))
+	{
+		// A weapon that was just consumed makes TS draw the next one on its own,
+		// so a change landing around then says nothing about the route tried.
+		const bool bAutoSwitched = m_fTSWeaponLostTime + TS_AUTOSWITCH_GRACE > gpGlobals->time;
+
+		TSDebug("switch to %d confirmed after %d attempt(s), %.2fs, via %s%s",
+			m_iTSPendingWeaponId, m_iTSSwitchAttempts, gpGlobals->time - m_fTSSwitchOrderTime,
+			TSSwitchMethodName(m_iTSLastSwitchMethod),
+			bAutoSwitched ? " (the mod switched by itself - route not credited)" : "");
+
+		// Assumed switches and the mod's own auto-switches must not settle the probe. The credit is
+		// held back because the loss behind an auto-switch can be reported after the model changes
+		if (g_iTSSwitchMethod < 0 && iHeld == m_iTSPendingWeaponId && !bAutoSwitched)
+		{
+			m_iTSCreditMethod = m_iTSLastSwitchMethod;
+			m_fTSCreditTime = gpGlobals->time;
+		}
+
+		// Something got through, so weapon changing is possible after all
+		if (!bAutoSwitched)
+		{
+			g_iTSTotalSwitchFailures = 0;
+			g_iTSSwitchFailures = 0;
+		}
+
+		m_iTSPendingWeaponId = 0;
+		m_iTSSwitchAttempts = 0;
+		m_bTSSwitchUnverified = false;
+	}
+	else if (m_fTSSwitchOrderTime + TS_WEAPON_SWITCH_TIMEOUT < gpGlobals->time)
+	{
+		TSDebug("switch to %d FAILED after %d attempts, still holding %d (view model \"%s\")",
+			m_iTSPendingWeaponId, m_iTSSwitchAttempts, m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0, STRING(pev->viewmodel));
+		m_iTSPendingWeaponId = 0;
+		m_iTSSwitchAttempts = 0;
+		m_bTSSwitchUnverified = false;
+
+		// Enough refusals and the bots stop asking altogether.
+		if (!g_bTSSwitchImpossible && g_iTSSwitchMethod < 0 &&
+			++g_iTSTotalSwitchFailures >= TS_SWITCH_FAILURES_TO_GIVE_UP)
+		{
+			g_bTSSwitchImpossible = true;
+			BotMessage(nullptr, 0, "[RCBOT] TS refused every weapon-change route over %d attempts - "
+				"bots will fight with whatever they are holding", g_iTSTotalSwitchFailures);
+		}
+
+		// A route that keeps failing was not the answer after all - put it back
+		// in the pool so the others get another turn.
+		if (g_iTSSwitchMethod >= 0 && ++g_iTSSwitchFailures >= TS_SWITCH_FAILURES_TO_REPROBE)
+		{
+			BotMessage(nullptr, 0, "[RCBOT] \"%s\" failed %d switches in a row - trying the other routes again",
+				TSSwitchMethodName(g_iTSSwitchMethod), g_iTSSwitchFailures);
+			g_iTSSwitchMethod = -1;
+			g_iTSSwitchFailures = 0;
+		}
+
+		// Back off before asking again. Without this a bot that cannot switch
+		// re-orders the same doomed change every cooldown and does nothing else.
+		m_fTSLastWeaponSwitch = gpGlobals->time + TS_WEAPON_SWITCH_BACKOFF;
+	}
+	else if (m_fTSSwitchOrderTime + TS_WEAPON_SWITCH_RETRY * static_cast<float>(m_iTSSwitchAttempts) < gpGlobals->time)
+	{
+		// While the route is unknown, each retry tries the next one; once known, repeat it.
+		// Routes with nothing to send for this weapon are skipped rather than wasting a retry
+		for (int i = 0; i < TS_SWITCH_METHOD_COUNT; i++)
+		{
+			m_iTSLastSwitchMethod = g_iTSSwitchMethod >= 0
+				? g_iTSSwitchMethod
+				: (m_iTSSwitchAttempts + i) % TS_SWITCH_METHOD_COUNT;
+
+			if (TSSendWeaponSelect(m_iTSPendingWeaponId, m_iTSLastSwitchMethod))
+			{
+				m_iTSSwitchAttempts++;
+				TSDebug("switch to %d retry %d: %s", m_iTSPendingWeaponId, m_iTSSwitchAttempts,
+					TSSwitchMethodName(m_iTSLastSwitchMethod));
+				break;
+			}
+
+			if (g_iTSSwitchMethod >= 0)
+				break; // known route can't be sent for this weapon; nothing else to try
+		}
+	}
+}
+
+// False once TS has refused every weapon-change route too often to keep asking - [APG]RoboCop[CL]
+bool CBot::TSCanSwitchWeapons()
+{
+	return !g_bTSSwitchImpossible;
+}
+
+const char* CBot::TSSwitchMethodName(const int iMethod)
+{
+	switch (iMethod)
+	{
+	case TS_SWITCH_WEAPONSELECT: return "weaponselect";
+	case TS_SWITCH_CLASSNAME:    return "weapon_<name>";
+	case TS_SWITCH_BARENAME:     return "<name>";
+	case TS_SWITCH_TSW:          return "tsw_<name>";
+	case TS_SWITCH_USE:          return "use weapon_<name>";
+	case TS_SWITCH_LASTINV:      return "lastinv";
+	case TS_SWITCH_WEAPONID:     return "weapon <id>";
+	case TS_SWITCH_SELECTWEAPON: return "selectweapon <id>";
+	default:                     return "?";
+	}
+}
+
+// Count rounds out of the magazine, as TS sends no ClipInfo for bots. Conservative: a gun
+// that should kick must kick before shots count, and WeaponInfo corrects it on reload - [APG]RoboCop[CL]
+void CBot::TSUpdateClipEstimate()
+{
+	if (m_pCurrentWeapon == nullptr || m_pCurrentWeapon->IsMelee())
+		return;
+
+	// trigger released: the next pull starts a fresh burst
+	if (m_fTSLastFirePress == 0.0f || m_fTSLastFirePress + TS_FIRE_RELEASE_TIME < gpGlobals->time)
+	{
+		m_fTSFireHeldSince = 0.0f;
+		m_fTSLastShotTime = gpGlobals->time;
+		return;
+	}
+
+	const int iId = m_pCurrentWeapon->GetID();
+	const float fCycle = TS_GetWeaponCycleTime(iId);
+
+	if (fCycle <= 0.0f || m_pCurrentWeapon->getClip() <= 0)
+	{
+		m_fTSLastShotTime = gpGlobals->time;
+		return;
+	}
+
+	// Pulling the trigger doesn't prove a shot: for anything that kicks, wait for the view punch.
+	// The clock moves on even when a round isn't counted, or the backlog comes out as phantom shots
+	if (TS_GetWeaponRecoil(iId) >= TS_RECOIL_DETECT_MIN && m_fTSPunchLastSeen + 0.5f < gpGlobals->time)
+	{
+		m_fTSLastShotTime = gpGlobals->time;
+		return;
+	}
+
+	int iShots = 0;
+
+	while (m_fTSLastShotTime + fCycle <= gpGlobals->time && iShots < TS_MAX_SHOTS_PER_THINK)
+	{
+		m_fTSLastShotTime += fCycle;
+		iShots++;
+	}
+
+	if (iShots == 0)
+		return;
+
+	const int iNewClip = std::max(0, m_pCurrentWeapon->getClip() - iShots);
+
+	m_pCurrentWeapon->UpdateWeapon(iNewClip);
+	m_iTSShotsFired += iShots;
+
+	if (iNewClip == 0)
+		TSDebug("clip estimate: weapon %d is dry (reserve %d)", iId, m_pCurrentWeapon->getReserve());
+}
+
+// Record a weapon from WStatus, trusting the id only if bot_weapons.ini knows it. It's assumed
+// to have a full magazine until its WeaponInfo arrives, or the bot would never draw it - [APG]RoboCop[CL]
+void CBot::TSNoteWeaponStatus(const int iId, const bool bHas)
+{
+	if (iId <= 0 || iId >= MAX_WEAPONS)
+		return;
+
+	// Must be a weapon the preset file knows, or the id isn't a weapon id
+	if (gBotGlobals.m_WeaponPresets.GetPreset(MOD_TS, iId) == nullptr)
+		return;
+
+	CBotWeapon* pWeapon = m_Weapons.GetWeapon(iId);
+
+	if (pWeapon == nullptr)
+		return;
+
+	if (!bHas)
+	{
+		if (!pWeapon->HasWeapon(m_pEdict))
+			return;
+
+		// Note the moment: the mod picks the next weapon by itself when one is
+		// used up, and that must not be mistaken for a switch we asked for.
+		m_fTSWeaponLostTime = gpGlobals->time;
+
+		TSDebug("no longer carrying weapon %d", iId);
+		m_Weapons.RemoveWeapon(iId);
+
+		if (IsCurrentWeapon(iId))
+			m_pCurrentWeapon = m_Weapons.GetWeapon(static_cast<int>(TSWeapon::KungFu));
+
+		return;
+	}
+
+	if (pWeapon->HasWeapon(m_pEdict))
+		return; // already known about
+
+	// The per-bot weapon needs its entry in the game-wide table first, or it
+	// comes back with no preset at all: no clip size, and melee by default.
+	gBotGlobals.m_Weapons.AddWeapon(iId, "tsweapon", 0, 0, 0, 0, 0, 0, 0);
+
+	m_Weapons.AddWeapon(iId);
+	pWeapon = m_Weapons.GetWeapon(iId);
+
+	if (pWeapon == nullptr)
+		return;
+
+	if (pWeapon->GetID() == 0)
+		pWeapon->SetWeapon(iId, nullptr);
+
+	pWeapon->setHasWeapon(true);
+
+	if (pWeapon->getClip() <= 0 && pWeapon->getMaxClip() > 0)
+		pWeapon->UpdateWeapon(pWeapon->getMaxClip());
+
+	TSDebug("carrying weapon %d (assuming a full clip of %d until WeaponInfo says otherwise)",
+		iId, pWeapon->getMaxClip());
+}
+
+// Called when the bot pulls the trigger on a gun, from the attack task.
+void CBot::TSNoteFiring()
+{
+	if (m_pCurrentWeapon == nullptr || m_pCurrentWeapon->IsMelee())
+		return;
+
+	// fresh trigger pull: the first round goes now, not one cycle from now
+	if (m_fTSFireHeldSince == 0.0f || m_fTSLastFirePress + TS_FIRE_RELEASE_TIME < gpGlobals->time)
+	{
+		m_fTSFireHeldSince = gpGlobals->time;
+		m_fTSLastShotTime = gpGlobals->time - TS_GetWeaponCycleTime(m_pCurrentWeapon->GetID());
+		m_iTSBurstStartShots = m_iTSShotsFired;
+	}
+
+	m_fTSLastFirePress = gpGlobals->time;
+}
+
+// True while the bot should stay on its run-for-cover schedule: it is either
+// clearing a grenade or reloading a dry gun with nothing loaded to fall back on.
+bool CBot::TSKeepingCover() const
+{
+	if (!m_Tasks.HasSchedule(BOT_SCHED_RUN_FOR_COVER))
+		return false;
+
+	// Covers clearing a blast and backing off from an enemy too close to throw at. A grenade has
+	// no clip, so the ammo test below would never hold it on the cover schedule - [APG]RoboCop[CL]
+	if (m_fTSEvadeUntil > gpGlobals->time)
+		return true;
+
+	return m_pCurrentWeapon && !m_pCurrentWeapon->IsMelee() && m_pCurrentWeapon->ClipIsEmpty();
+}
+
+// Get clear of where nearby live grenades (ours too) will land. The generic avoid-entity
+// code never handled TS grenades - [APG]RoboCop[CL]
+void CBot::TSCheckGrenades()
+{
+	if (m_fNextCheckCover > gpGlobals->time)
+		return;
+
+	// The thrown entity does not appear the instant the button goes down, so
+	// keep looking for it for a moment before deciding it was never there.
+	const bool bJustThrew = m_fTSGrenadeThrowTime > 0.0f && m_fTSGrenadeThrowTime + 1.6f > gpGlobals->time;
+	edict_t* pEntity = nullptr;
+
+	// Wider than the danger radius on purpose: a grenade thrown across a room
+	// can bounce back, and we want to have been tracking it before it does.
+	while ((pEntity = UTIL_FindEntityInSphere(pEntity, pev->origin, TS_GRENADE_SEARCH_RADIUS)) != nullptr)
+	{
+		if (pEntity == m_pEdict || !TS_IsGrenadeEntity(pEntity))
+			continue;
+
+		// where it will come to rest
+		Vector vBlast = pEntity->v.origin;
+
+		if (pEntity->v.velocity.Length() > 50.0f)
+		{
+			TraceResult tr;
+			BotFunc_TraceToss(pEntity, m_pEdict, &tr);
+			vBlast = tr.vecEndPos;
+		}
+
+		const bool bMine = pEntity->v.owner == m_pEdict;
+
+		if (bJustThrew && bMine && !m_bTSGrenadeSeen)
+		{
+			m_bTSGrenadeSeen = true;
+			TSDebug(R"(my grenade is entity "%s" model "%s" movetype %d)", STRING(pEntity->v.classname), STRING(pEntity->v.model), pEntity->v.movetype);
+		}
+
+		const float fDist = DistanceFrom(vBlast);
+
+		if (fDist > TS_GRENADE_DANGER_RADIUS)
+			continue;
+
+		TSDebug("grenade \"%s\" (%s) landing %.0f units away: evading", STRING(pEntity->v.classname), bMine ? "mine" : "not mine", fDist);
+		TSEvadeGrenade(vBlast);
+		return;
+	}
+
+	// Threw one but never saw the entity: the classname/model test above needs
+	// extending. Say so, and back off from where it was aimed just in case.
+	if (bJustThrew && !m_bTSGrenadeSeen && m_fTSGrenadeThrowTime + 1.2f < gpGlobals->time)
+	{
+		m_bTSGrenadeSeen = true; // report once per throw
+		TSDebug("threw a grenade but found no grenade entity within %.0f units", TS_GRENADE_SEARCH_RADIUS);
+
+		if (DistanceFrom(m_vTSGrenadeTarget) < TS_GRENADE_DANGER_RADIUS + 100.0f)
+			TSEvadeGrenade(m_vTSGrenadeTarget);
+	}
+}
+
+// Get at least a blast radius from vBlast: a cover waypoint, else a waypoint away from it,
+// else just run. No crouching, unlike RunForCover() - [APG]RoboCop[CL]
+void CBot::TSEvadeGrenade(const Vector& vBlast)
+{
+	Vector vAway = pev->origin - vBlast;
+	vAway.z = 0.0f;
+
+	if (vAway.Length() < 16.0f)
+	{
+		UTIL_MakeVectors(pev->v_angle);
+		vAway = -gpGlobals->v_forward;
+		vAway.z = 0.0f;
+	}
+
+	vAway = vAway.Normalize();
+
+	int iWpt = WaypointLocations.GetCoverWaypoint(pev->origin, vBlast, &m_FailedGoals);
+
+	if (iWpt != -1 && (WaypointOrigin(iWpt) - vBlast).Length() < TS_GRENADE_DANGER_RADIUS)
+		iWpt = -1;
+
+	if (iWpt == -1)
+	{
+		iWpt = WaypointLocations.NearestWaypoint(pev->origin + vAway * 400.0f, 300.0f, -1, true, false, true, &m_FailedGoals);
+
+		if (iWpt != -1 && (WaypointOrigin(iWpt) - vBlast).Length() < TS_GRENADE_DANGER_RADIUS)
+			iWpt = -1;
+	}
+
+	// this outranks any reload-at-cover that is already queued
+	if (m_Tasks.HasSchedule(BOT_SCHED_RUN_FOR_COVER))
+		m_Tasks.FinishSchedule(BOT_SCHED_RUN_FOR_COVER);
+
+	const int iScheduleId = m_Tasks.GetNewScheduleId();
+
+	if (iWpt != -1)
+		AddPriorityTask(CBotTask(BOT_TASK_FIND_PATH, iScheduleId, nullptr, iWpt, -2));
+	else
+		AddPriorityTask(CBotTask(BOT_TASK_MOVE_TO_VECTOR, iScheduleId, nullptr, 0, 0.0f, pev->origin + vAway * 400.0f));
+
+	m_Tasks.GiveSchedIdDescription(iScheduleId, BOT_SCHED_RUN_FOR_COVER);
+	m_Tasks.SetTimeToCompleteSchedule(iScheduleId, 4.0f);
+
+	m_fTSEvadeUntil = gpGlobals->time + 3.0f;
+	m_fNextCheckCover = gpGlobals->time + 1.5f;
+}
+
+// Recoil survey: how hard each gun kicks pev->punchangle. Do NOT delete it as debug code:
+// TSUpdateClipEstimate() uses m_fTSPunchLastSeen as proof a round was fired, and without
+// it bots count shots they never fired and empty full magazines - [APG]RoboCop[CL]
+void CBot::TSTrackPunchAngle()
+{
+	// Sampled every think for the clip estimate; only the reporting is debug-gated
+	const Vector vPunch = pev->punchangle;
+	const int iId = m_pCurrentWeapon ? m_pCurrentWeapon->GetID() : 0;
+
+	// pitch is the one that matters for climb; yaw is the sideways wander
+	if (std::fabs(vPunch.x) > 0.01f || std::fabs(vPunch.y) > 0.01f)
+	{
+		// a new gun mid-burst: close off the old reading first
+		if (m_iTSPunchSamples > 0 && iId != m_iTSPunchWeaponId)
+			TSReportPunch();
+
+		if (m_iTSPunchSamples == 0)
+		{
+			m_iTSPunchWeaponId = iId;
+			m_iTSPunchBurstShots = m_iTSShotsFired;
+		}
+
+		if (std::fabs(vPunch.x) > std::fabs(m_vTSPunchPeak.x))
+			m_vTSPunchPeak.x = vPunch.x;
+
+		if (std::fabs(vPunch.y) > std::fabs(m_vTSPunchPeak.y))
+			m_vTSPunchPeak.y = vPunch.y;
+
+		m_iTSPunchSamples++;
+		m_fTSPunchLastSeen = gpGlobals->time;
+		m_bTSPunchSeen = true;
+
+		return;
+	}
+
+	// Kick has decayed back to nothing: that burst is over
+	if (m_iTSPunchSamples > 0 && m_fTSPunchLastSeen + 0.4f < gpGlobals->time)
+	{
+		TSReportPunch();
+		return;
+	}
+
+	// Plenty of rounds fired and the view never moved: TS isn't using punchangle
+	if (!m_bTSPunchSeen && !m_bTSPunchReported && m_iTSShotsFired >= 30)
+	{
+		m_bTSPunchReported = true;
+		TSDebug("no punchangle after %d rounds - TS does not appear to kick the view", m_iTSShotsFired);
+	}
+}
+
+void CBot::TSReportPunch()
+{
+	if (m_iTSPunchSamples > 0)
+	{
+		const int iShots = m_iTSShotsFired - m_iTSPunchBurstShots;
+
+		TSDebug("recoil: weapon %d peak punch %.2f pitch / %.2f yaw over %d shot(s), %d frame(s)",
+			m_iTSPunchWeaponId, m_vTSPunchPeak.x, m_vTSPunchPeak.y, iShots, m_iTSPunchSamples);
+	}
+
+	m_vTSPunchPeak = Vector(0, 0, 0);
+	m_iTSPunchSamples = 0;
+	m_iTSPunchBurstShots = m_iTSShotsFired;
+}
+
+// Does a ground weapon improve the loadout? The aim is one loaded primary plus a pistol
+// within the weight budget
+bool CBot::TSWantsPickup(const edict_t* pPickup) const
+{
+	const int iId = TS_GroundWeaponId(pPickup);
+
+	if (iId <= 0)
+		return true; // unknown model: old behaviour, grab it
+
+	const TSWeaponClass iClass = TS_GetWeaponClass(iId);
+	const int iWeight = TS_GetWeaponWeight(iId);
+	const int iCarried = m_Weapons.GetTSTotalWeight(m_pEdict);
+
+	if (const CBotWeapon* pHeld = m_Weapons.GetWeapon(iId); pHeld && pHeld->HasWeapon(m_pEdict))
+	{
+		// already carry one: only worth it for the ammo if ours is running low
+		return pHeld->OutOfAmmo() || pHeld->getReserve() < pHeld->getMaxClip();
+	}
+
+	switch (iClass)
+	{
+	case TSWeaponClass::Grenade:
+		return iCarried + iWeight <= TS_MAX_LOADOUT_WEIGHT;
+	case TSWeaponClass::Melee:
+		return iId == static_cast<int>(TSWeapon::Katana) && iCarried + iWeight <= TS_MAX_LOADOUT_WEIGHT;
+	case TSWeaponClass::Explosive:
+	case TSWeaponClass::None:
+		return false;
+	default:
+		break;
+	}
+
+	const bool bPrimary = TS_IsPrimaryClass(iClass);
+	const int iHeld = m_Weapons.GetTSHeldWeaponOfRole(m_pEdict, bPrimary, false);
+	const int iHeldWithAmmo = m_Weapons.GetTSHeldWeaponOfRole(m_pEdict, bPrimary, true);
+
+	// Slot empty, or only holding a dry gun that is queued to be dropped:
+	// take it if it fits, with some slack when there is no working gun at all.
+	if (iHeldWithAmmo == 0)
+	{
+		const int iSlack = m_Weapons.GetTSReadyWeaponId(this, -1.0f, 0, false) == 0 ? 4 : 0;
+		const int iFreed = iHeld ? TS_GetWeaponWeight(iHeld) : 0;
+
+		return iCarried - iFreed + iWeight <= TS_MAX_LOADOUT_WEIGHT + iSlack;
+	}
+
+	// Slot filled: only a clearly better gun that still fits alongside
+	if (TS_GetWeaponPriority(iId) > TS_GetWeaponPriority(iHeldWithAmmo))
+		return iCarried + iWeight <= TS_MAX_LOADOUT_WEIGHT;
+
+	return false;
 }
 
 bool CBot::hasWeb() const

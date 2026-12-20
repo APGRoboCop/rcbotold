@@ -343,6 +343,41 @@ enum class TSWeapon : std::uint8_t
 	KungFu = 38
 };
 
+// Broad weapon roles for The Specialists, for loadouts, the weight budget and pickups - [APG]RoboCop[CL]
+enum class TSWeaponClass : std::uint8_t
+{
+	None = 0,
+	Melee,
+	Pistol,
+	SMG,
+	Shotgun,
+	Rifle,
+	Sniper,
+	LMG,
+	Grenade,
+	Explosive
+};
+
+TSWeaponClass TS_GetWeaponClass(int iId);
+// Relative carry weight, approximating the mod's own table; for loadout budgeting only
+int TS_GetWeaponWeight(int iId);
+// Preset priority even for a weapon never held, so pickups can be compared with what's carried
+int TS_GetWeaponPriority(int iId);
+bool TS_IsPrimaryClass(TSWeaponClass iClass);
+bool TS_IsSecondaryClass(TSWeaponClass iClass);
+bool TS_IsAutomatic(int iId);
+// Degrees of view kick per shot and seconds between shots; see the trait table - [APG]RoboCop[CL]
+float TS_GetWeaponRecoil(int iId);
+float TS_GetWeaponCycleTime(int iId);
+// The mod's own name for a weapon ("glock-18"), sent by the name-based switch routes
+bool TS_WeaponBaseName(int iId, char* szOut, std::size_t iSize);
+// Identify a ts_groundweapon entity by its world model, 0 if unknown
+int TS_GroundWeaponId(const edict_t* pWeapon);
+// The weapon a player really has deployed, read from its view model; 0 if unknown - [APG]RoboCop[CL]
+int TS_HeldWeaponIdFromModel(const edict_t* pEdict);
+// Is this a live (thrown) grenade? Judged by classname and model
+bool TS_IsGrenadeEntity(const edict_t* pEntity);
+
 // weapon ID values for Science and Industry
 enum class SIWeapon : std::uint8_t
 {
@@ -596,6 +631,12 @@ public:
 		return m_iAmmoIndex1 == -1;
 	}
 
+	// Clip size from the preset table, 0 if unknown - [APG]RoboCop[CL]
+	virtual int MaxClip()
+	{
+		return 0;
+	}
+
 	bool IsPrimary() const;
 
 	bool IsSecondary() const;
@@ -748,6 +789,11 @@ public:
 	{
 		return m_bIsMelee != false;
 	}
+
+	int MaxClip() override
+	{
+		return m_iMaxClip;
+	}
 };
 
 class CWeapons
@@ -804,7 +850,7 @@ public:
 	}
 
 	CBotWeapon()
-		: m_iId(0), m_iClip(0), m_iReserve(0), m_iAmmo1(nullptr), m_iAmmo2(nullptr),
+		: m_iId(0), m_iClip(0), m_iReserve(0), m_fReserveSyncTime(0.0f), m_iAmmo1(nullptr), m_iAmmo2(nullptr),
 		m_iMaxClip(0), m_pWeaponInfo(nullptr), m_bHasWeapon(false)
 	{
 	}
@@ -845,8 +891,31 @@ public:
 		return m_iClip <= 0;
 	}
 
+	// A third of a clip or less, with reserve to top it up. Per-weapon reserve, so it works for TS - [APG]RoboCop[CL]
+	bool LowOnClip() const
+	{
+		if (IsMelee() || m_iMaxClip == 0)
+			return false;
+
+		if (m_iClip * 3 > m_iMaxClip)
+			return false;
+
+		if (m_iAmmo1 && *m_iAmmo1 > 0)
+			return true;
+
+		return m_iReserve > 0;
+	}
+
+	int getClip() const
+	{
+		return m_iClip;
+	}
+
 	int PrimaryInRange(const float fRange) const
 	{
+		if (m_pWeaponInfo == nullptr)
+			return 0;
+
 		if (m_pWeaponInfo->PrimaryInRange(fRange))
 			return 0;
 
@@ -997,9 +1066,20 @@ public:
 			m_iAmmo2 = pAmmo2;
 	}
 
+	// Authoritative reserve count from the mod (TS WeaponInfo message).
 	void setReserve(const int iRes)
 	{
 		m_iReserve = iRes;
+		m_fReserveSyncTime = gpGlobals->time;
+	}
+
+	// Local estimate after a reload; skipped if the mod has just sent the real figure - [APG]RoboCop[CL]
+	void adjustReserve(const int iDelta)
+	{
+		if (m_fReserveSyncTime + 0.3f > gpGlobals->time)
+			return;
+
+		m_iReserve = std::max(0, m_iReserve + iDelta);
 	}
 
 	int getReserve() const
@@ -1024,6 +1104,8 @@ private:
 
 	// Extra ammo for this weapon in (used for TS only right now)
 	int m_iReserve;
+	// When m_iReserve was last set from a mod message rather than estimated
+	float m_fReserveSyncTime;
 
 	// store pointers to ammo stored
 	int* m_iAmmo1;
@@ -1130,6 +1212,21 @@ public:
 		if (iIndex >= 0 && static_cast<std::size_t>(iIndex) < m_iAmmo.size())
 			m_iAmmo[iIndex] = iAmount;
 	}
+
+	// ---- The Specialists helpers [APG]RoboCop[CL] ----
+
+	// Emergency switch: best held gun with rounds in its clip, else melee if bAllowMelee
+	// and the enemy is within reach. 0 if nothing is ready
+	int GetTSReadyWeaponId(const CBot* pBot, float fEnemyDist, int iExcludeId, bool bAllowMelee) const;
+
+	// A held gun (not the current one) that needs a reload and has reserve ammo. 0 if none
+	int GetTSWeaponNeedingReload(int iExcludeId) const;
+
+	// Sum of TS_GetWeaponWeight() over everything carried
+	int GetTSTotalWeight(const edict_t* pEdict) const;
+
+	// Held primary (bPrimary) or pistol, 0 if none. bRequireAmmo skips dry weapons
+	int GetTSHeldWeaponOfRole(const edict_t* pEdict, bool bPrimary, bool bRequireAmmo) const;
 
 private:
 	std::array<CBotWeapon, MAX_WEAPONS> m_Weapons;

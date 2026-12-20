@@ -325,23 +325,39 @@ void BotClient_TS_Objective::execute(void* p, const int iIndex)
 	POINTER_INCREMENT_VALUE(state);
 }
 
+// WStatus arrives once per carried weapon: field 0 is the weapon id, field 1 its status - [APG]RoboCop[CL]
 void BotClient_TS_WStatus::execute(void* p, const int iIndex)
 {
+	static int iWeaponId;
+
 	if (p == nullptr || iIndex == -1)
 	{
 		return;
 	}
 
+	CBot* pBot = &gBotGlobals.m_Bots[iIndex];
+
 	switch (gBotGlobals.m_iCurrentMessageState++)
 	{
+	case 0:
+		iWeaponId = *static_cast<int*>(p);
+		break;
 	case 1:
-		if (!*static_cast<int*>(p))
+	{
+		const int iStatus = *static_cast<int*>(p);
+
+		pBot->TSDebug("WStatus: weapon %d status %d", iWeaponId, iStatus);
+
+		pBot->TSNoteWeaponStatus(iWeaponId, iStatus != 0);
+
+		// Legacy fallback for a lost weapon whose id we couldn't make sense of
+		if (!iStatus && (iWeaponId <= 0 || iWeaponId >= MAX_WEAPONS))
 		{
-			CBot* pBot = &gBotGlobals.m_Bots[iIndex];
-			pBot->m_pCurrentWeapon = pBot->m_Weapons.GetWeapon(36);
+			pBot->m_pCurrentWeapon = pBot->m_Weapons.GetWeapon(static_cast<int>(TSWeapon::KungFu));
 			//ALERT(at_console,"%s lost a weapon!!!\n",gBotGlobals.m_Bots[iIndex].m_szBotName);
 		}
-		break;
+	}
+	break;
 	}
 }
 
@@ -364,13 +380,27 @@ void BotClient_TS_ClipInfo::execute(void* p, const int iIndex)
 		if (pBot->m_pCurrentWeapon)
 		{
 			const int clipValue = *static_cast<int*>(p);
+			const int iOldClip = pBot->m_pCurrentWeapon->getClip();
+
 			pBot->m_pCurrentWeapon->UpdateWeapon(clipValue);
+			pBot->m_pCurrentWeapon->checkMaxClip(clipValue);
 			pBot->m_fLastBulletFired = gpGlobals->time;
 
-			if (!clipValue && pBot->m_pCurrentWeapon->getReserve() <= pBot->m_pCurrentWeapon->getMaxClip())
-			{
-				gBotGlobals.m_Bots[iIndex].AddPriorityTask(CBotTask(BOT_TASK_DROP_WEAPON));
-			}
+			// Rounds actually leaving the gun, for the recoil survey below
+			if (clipValue < iOldClip)
+				pBot->m_iTSShotsFired += iOldClip - clipValue;
+
+			pBot->TSDebug("ClipInfo: clip %d -> %d for weapon %d (reserve %d) punch %.2f/%.2f",
+				iOldClip, clipValue, pBot->m_pCurrentWeapon->GetID(), pBot->m_pCurrentWeapon->getReserve(),
+				pBot->pev->punchangle.x, pBot->pev->punchangle.y);
+
+			// Clip went up: a reload, so the rounds came out of the reserve - [APG]RoboCop[CL]
+			if (clipValue > iOldClip)
+				pBot->m_pCurrentWeapon->adjustReserve(iOldClip - clipValue);
+
+			// Only shed a completely dry gun, not one that just needs a reload - [APG]RoboCop[CL]
+			if (!clipValue && pBot->m_pCurrentWeapon->getReserve() <= 0)
+				pBot->TSQueueEmptyWeaponDrop(pBot->m_pCurrentWeapon->GetID());
 		}
 	}
 	break;
@@ -456,6 +486,8 @@ void BotClient_TS_WeaponInfo::execute(void* p, const int iIndex)
 		break;
 	case 3:
 	{
+		pBot->TSDebug("WeaponInfo: id %d clip %d ammo %d (view model \"%s\")", id, clip, ammo, STRING(pBot->pev->viewmodel));
+
 		gBotGlobals.m_Weapons.AddWeapon(id, "tsweapon", ammo, ammo, 0, 0, 0, 0, 0);
 
 		pBot->m_Weapons.AddWeapon(id);
@@ -482,10 +514,9 @@ void BotClient_TS_WeaponInfo::execute(void* p, const int iIndex)
 			pWeapon->checkMaxClip(clip);
 		}
 
+		// Completely dry gun: drop it once it's safe and there's another to shoot with - [APG]RoboCop[CL]
 		if (!ammo && !clip)
-		{
-			pBot->AddPriorityTask(CBotTask(BOT_TASK_DROP_WEAPON));
-		}
+			pBot->TSQueueEmptyWeaponDrop(id);
 	}
 	break;
 	}
