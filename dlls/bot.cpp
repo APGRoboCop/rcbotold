@@ -15084,7 +15084,7 @@ if ( !HasUser4Mask(MASK_UPGRADE_9) )
 
 						// Onos devour: use DEVOUR against marine players when close
 						if (IsOnos() && HasWeapon(static_cast<int>(NSWeapon::DEVOUR))
-							&& m_pEnemy && m_pEnemy->v.iuser3 == AVH_USER3_MARINE_PLAYER
+							&& m_pEnemy->v.iuser3 == AVH_USER3_MARINE_PLAYER
 							&& fEnemyDist < 90.0f && NS_AmountOfEnergy() > 40)
 						{
 							if (RANDOM_LONG(0, 100) < 60)

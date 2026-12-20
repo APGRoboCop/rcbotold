@@ -406,7 +406,10 @@ void BotHALGenerateReply(CBot* pBot, char* output)
 		output_template = static_cast<char*>(std::malloc(sizeof(char)));
 
 		if (output_template == nullptr)
+		{
 			BotMessage(nullptr, 1, "HAL: BotHALGenerateReply() unable to allocate output\n");
+			return;
+		}
 	}
 
 	output_template[0] = 0; // first reset the reply string
@@ -449,6 +452,7 @@ void BotHALGenerateReply(CBot* pBot, char* output)
 			{
 				BotMessage(nullptr, 1, "HAL: HAL_MakeOutput() unable to reallocate output\n");
 				std::free(output_template); // free original block
+			output_template = nullptr;
 				// handle error here, possibly with a return or throw [APG]RoboCop[CL]
 				return; // or throw an exception
 			}
@@ -460,7 +464,7 @@ void BotHALGenerateReply(CBot* pBot, char* output)
 				for (j = 0; j < replywords->entry[i].length; ++j)
 					output_template[length++] = replywords->entry[i].word[j];
 
-			if (length > BOT_CHAT_MESSAGE_LENGTH)
+			if (length > BOT_CHAT_MESSAGE_LENGTH - 1)
 				output_template[BOT_CHAT_MESSAGE_LENGTH - 1] = 0; // disallow strings to be longer than BOT_CHAT_MESSAGE_LENGTH chars
 			else
 				output_template[length] = 0; // terminate the string
@@ -490,6 +494,7 @@ void BotHALGenerateReply(CBot* pBot, char* output)
 		{
 			BotMessage(nullptr, 1, "HAL: HAL_MakeOutput() unable to reallocate output\n");
 			std::free(output_template);
+			output_template = nullptr;
 			return;
 		}
 		output_template = temp;

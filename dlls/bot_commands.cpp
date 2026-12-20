@@ -438,11 +438,11 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 				BotMessage(nullptr, 0, "no teleport vector set yet");
 		}
 	}
-	else if (gBotGlobals.IsNS() && FStrEq("buildres", arg1))
+	else if (gBotGlobals.IsNS() && pEntity && FStrEq("buildres", arg1))
 	{
 		BotFunc_NS_MarineBuild(AVH_USER3_RESTOWER, "resourcetower", pEntity->v.origin);
 	}
-	else if (gBotGlobals.IsNS() && FStrEq("buildcomm", arg1))
+	else if (gBotGlobals.IsNS() && pEntity && FStrEq("buildcomm", arg1))
 	{
 		BotFunc_NS_MarineBuild(AVH_USER3_COMMANDER_STATION, "team_command", pEntity->v.origin);
 	}
@@ -496,7 +496,7 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 				else
 					pPlayer->v.flags |= FL_NOTARGET;
 
-				BotPrintTalkMessage("%s used notarget_mode %d on %s\n", STRING(pEntity->v.netname), (pPlayer->v.flags & FL_NOTARGET) == FL_NOTARGET, STRING(pPlayer->v.netname));
+				BotPrintTalkMessage("%s used notarget_mode %d on %s\n", pEntity ? STRING(pEntity->v.netname) : "Server", (pPlayer->v.flags & FL_NOTARGET) == FL_NOTARGET, STRING(pPlayer->v.netname));
 			}
 		}
 		else if (pEntity)
@@ -529,7 +529,7 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 				else
 					pPlayer->v.movetype = MOVETYPE_WALK;
 
-				BotPrintTalkMessage("%s used no_clip %d on %s\n", STRING(pEntity->v.netname), pPlayer->v.movetype == MOVETYPE_NOCLIP, STRING(pPlayer->v.netname));
+				BotPrintTalkMessage("%s used no_clip %d on %s\n", pEntity ? STRING(pEntity->v.netname) : "Server", pPlayer->v.movetype == MOVETYPE_NOCLIP, STRING(pPlayer->v.netname));
 			}
 		}
 		else if (pEntity)
@@ -555,7 +555,7 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 				else
 					pPlayer->v.takedamage = DAMAGE_YES;
 
-				BotPrintTalkMessage("%s used godmode %d on %s\n", STRING(pEntity->v.netname), pPlayer->v.takedamage == DAMAGE_NO, STRING(pPlayer->v.netname));
+				BotPrintTalkMessage("%s used godmode %d on %s\n", pEntity ? STRING(pEntity->v.netname) : "Server", pPlayer->v.takedamage == DAMAGE_NO, STRING(pPlayer->v.netname));
 			}
 		}
 		else if (pEntity)
@@ -571,7 +571,6 @@ eBotCvarState CUtilCommand::action(CClient* pClient, const char* arg1, const cha
 	else if (pEntity && FStrEq("search", arg1))
 	{
 		edict_t* pEnt = nullptr;
-		pEntity = pClient->GetPlayer();
 
 		float range = 100.0f;
 
