@@ -9614,11 +9614,9 @@ bool CBot::IsEnemy(edict_t* pEntity)
 			{
 				char* infobuffer1 = (*g_engfuncs.pfnGetInfoKeyBuffer)(m_pEdict);
 				char* infobuffer2 = (*g_engfuncs.pfnGetInfoKeyBuffer)(pEntity);
-				char model1[64];
-				char model2[64];
 
-				std::strcpy(model1, g_engfuncs.pfnInfoKeyValue(infobuffer1, "model"));
-				std::strcpy(model2, g_engfuncs.pfnInfoKeyValue(infobuffer2, "model"));
+				const char* model1 = g_engfuncs.pfnInfoKeyValue(infobuffer1, "model");
+				const char* model2 = g_engfuncs.pfnInfoKeyValue(infobuffer2, "model");
 
 				return std::strcmp(model1, model2) != 0;
 			}

@@ -63,6 +63,7 @@ V 1.51-beta14
 * added: Track and seek Opposing Force CTF runes
 * added: Fixed crash when using some rcbot util commands from the server console
 * added: Fixed null pointer crashes in kill events, squads and MegaHAL swaps
+* added: Fixed a possible server crash from players with very long model names
 
 * changed: Increased the bot's flexibility
 * changed: Avoid using welder in NS Combat
