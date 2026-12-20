@@ -375,6 +375,7 @@ public:
 		BotMessage(pEntity, 0, "\"aim\"");
 		BotMessage(pEntity, 0, "\"nav\"");
 		BotMessage(pEntity, 0, "\"see\"");
+		BotMessage(pEntity, 0, "\"weapon\"");
 	}
 
 	eBotCvarState action(CClient* pClient, const char* arg1, const char* arg2, const char* arg3, const char* arg4) override;

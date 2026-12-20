@@ -864,6 +864,8 @@ eBotCvarState CDebugCommand::action(CClient* pClient, const char* arg1, const ch
 		iDebugLevel = BOT_DEBUG_NAV_LEVEL;
 	else if (FStrEq(arg1, "see"))
 		iDebugLevel = BOT_DEBUG_SEE_LEVEL;
+	else if (FStrEq(arg1, "weapon"))
+		iDebugLevel = BOT_DEBUG_WEAPON_LEVEL;
 
 	if (iDebugLevel)
 	{

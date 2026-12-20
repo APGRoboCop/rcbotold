@@ -1460,7 +1460,8 @@ enum : std::uint16_t
 	BOT_DEBUG_MOVE_LEVEL = 1 << 5,	// Bot moves somewhere
 	BOT_DEBUG_AIM_LEVEL = 1 << 6,	// Bot aims at something
 	BOT_DEBUG_NAV_LEVEL = 1 << 7,	// Bot touches/finds waypoints
-	BOT_DEBUG_SEE_LEVEL = 1 << 8	// Bot sees something
+	BOT_DEBUG_SEE_LEVEL = 1 << 8,	// Bot sees something
+	BOT_DEBUG_WEAPON_LEVEL = 1 << 9	// TS weapon messages and decisions ("rcbot debug weapon 1")
 };
 
 /////////////////////////////////
