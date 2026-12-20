@@ -89,6 +89,7 @@ V 1.51-beta13
 * changed: CBotMenu non-copyable and add Reset()
 * changed: Comment out unused parameters in bot command handlers
 * changed: Fixed "users adduser" and "removeuser" usage messages
+* changed: Give bots a fallback name when the profile name is empty
 
 * TODO: To prevent bots in TS v3.0 on firing empty rounds and lying proning on floors - maybe allow them to instantly switch weapons?
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
