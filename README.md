@@ -55,6 +55,7 @@ V 1.51-beta13
 * added: Validate player index range in ClientConnected()
 * added: Validate player indices and use unsigned bitmasks
 * added: Have the bots briefly respond hurt origin when hit at 0.5 seconds
+* added: Weapon option to rcbot debug
 
 * changed: Increased the bot's flexibility
 * changed: Avoid using welder in NS Combat
