@@ -415,7 +415,7 @@ void CBot::BotEvent_SeeTeammateDie(edict_t* pInfo, edict_t* pExtInfo)
 			AddPriorityTask(CBotTask(BOT_TASK_NORMAL_ATTACK, m_Tasks.GetNewScheduleId(), pExtInfo));
 		}
 		// team kill
-		else
+		else if (pClient && pExtClient)
 		{
 			// like the team mate
 			if (m_Profile.m_Rep.GetClientRep(pClient) > BOT_MID_REP)
@@ -7285,7 +7285,7 @@ bool CBot::SwitchWeapon(const byte iId)
 			if (TS_HeldWeaponIdFromModel(m_pEdict) == 0)
 			{
 				m_pCurrentWeapon = m_Weapons.GetWeapon(iId);
-				if (m_pCurrentWeapon->GetID() == 0)
+				if (m_pCurrentWeapon && m_pCurrentWeapon->GetID() == 0)
 					m_pCurrentWeapon->SetWeapon(iId, nullptr);
 
 				m_bTSSwitchUnverified = true;
@@ -7362,7 +7362,7 @@ void CBot::WorkViewAngles()
 	{
 		// face entity
 		// get the edict
-		const edict_t* pEdict = m_CurrentTask->TaskEdict();
+		const edict_t* pEdict = m_CurrentTask ? m_CurrentTask->TaskEdict() : nullptr;
 
 		// check if the edict is valid and not a null entity
 		if (pEdict && !FNullEnt(pEdict))
@@ -9502,7 +9502,7 @@ bool CBot::IsEnemy(edict_t* pEntity)
 {
 	//	int iUser3 = pEntity->v.iuser3;
 
-	if (pEntity == m_pEdict)
+	if (pEntity == nullptr || pEntity == m_pEdict)
 		return false; // can't shoot self...!
 
 	if (pEntity->v.takedamage == DAMAGE_NO)
@@ -11426,7 +11426,7 @@ void CBotSquad::ReturnAllToFormation()
 	{
 		const edict_t* pMember = tempStack.ChooseFromStack().Get();
 
-		if (pMember->v.flags & FL_FAKECLIENT)
+		if (pMember && pMember->v.flags & FL_FAKECLIENT)
 		{
 			if (CBot* pBot = UTIL_GetBotPointer(pMember))
 			{

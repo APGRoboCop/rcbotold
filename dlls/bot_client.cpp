@@ -882,7 +882,7 @@ void BotClient_SI_VoteInfo::execute(void* p, const int iIndex)
 				if (i == 0) g_Researched[team][r].researched = yes;
 				else if (i == 1) g_Researched[team][r].canidate = yes;
 				else if (i == 2) g_Researched[team][r].stolen = yes;
-				else if (i == 3) g_Researched[team][r].disabled = yes;
+				else g_Researched[team][r].disabled = yes;
 			}
 			// BYTE data: bits 32+
 			for (int r = 32; r < NUM_RESEARCH_OPTIONS; r++)
@@ -892,7 +892,7 @@ void BotClient_SI_VoteInfo::execute(void* p, const int iIndex)
 				if (i == 0) g_Researched[team][r].researched = yes;
 				else if (i == 1) g_Researched[team][r].canidate = yes;
 				else if (i == 2) g_Researched[team][r].stolen = yes;
-				else if (i == 3) g_Researched[team][r].disabled = yes;
+				else g_Researched[team][r].disabled = yes;
 			}
 		}
 	}

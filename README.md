@@ -62,6 +62,7 @@ V 1.51-beta14
 * added: fire_delay and secondary_fire_delay weapon keys
 * added: Track and seek Opposing Force CTF runes
 * added: Crash when using some rcbot util commands from the server console
+* added: Fixed null pointer crashes in kill events, squads and MegaHAL swaps
 
 * changed: Increased the bot's flexibility
 * changed: Avoid using welder in NS Combat

@@ -1853,7 +1853,9 @@ HAL_SWAP* HAL_InitializeSwap(const char* filename)
 		const char* from = std::strtok(buffer, "\t");
 		const char* to = std::strtok(nullptr, "\t\n#");
 
-		HAL_AddSwap(list, from, to);
+		// Skip lines without a tab-separated pair - [APG]RoboCop[CL]
+		if (from && to)
+			HAL_AddSwap(list, from, to);
 	}
 
 	std::fclose(fp);
