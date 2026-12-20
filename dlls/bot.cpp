@@ -11397,7 +11397,7 @@ edict_t* CBot::StandingOnPlayer() const
 void BotFunc_MakeSquad(CClient* pClient)
 // Make a squad onto client
 {
-	edict_t* pEntity = pClient->GetPlayer();
+	edict_t* pEntity = pClient ? pClient->GetPlayer() : nullptr;
 
 	if (pEntity == nullptr)
 		return;

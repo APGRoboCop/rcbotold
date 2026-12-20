@@ -78,7 +78,7 @@ int BotFunc_GetRepArrayNum(const int iRep)
 
 	if (iRep < 3)
 		return 0;
-	else if (iRep >= 3 && iRep <= 6)
+	if (iRep <= 6)
 		return 1;
 
 	return 2;

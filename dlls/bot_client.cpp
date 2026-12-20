@@ -2015,7 +2015,7 @@ void BotClient_Generic_DeathMessage::execute(void* p, int iIndex)
 			}*/
 			// killed self
 		}
-		else if (victim_index != -1 && killer_index != -1)
+		else if (victim_index != -1)
 		{
 			CBot* pBot;
 			int i;

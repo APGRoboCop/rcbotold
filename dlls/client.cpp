@@ -976,7 +976,7 @@ CClient* CClients::ClientConnected(edict_t* pPlayer)
 
 	if (const int i = ENTINDEX(pPlayer) - 1; i >= 0 && i < MAX_PLAYERS)
 	{
-		CClient* pClient = GetClientByIndex(i);
+		CClient* pClient = &m_Clients[i];
 
 		gBotGlobals.m_iJoiningClients[i] = 0;
 
