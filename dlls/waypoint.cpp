@@ -492,6 +492,15 @@ static int ConvertGraveBotFlags(const int iGraveFlags)
 	return iRCFlags;
 }
 
+// True if the origin has no place in the WaypointLocations table - [APG]RoboCop[CL]
+static bool WaypointOutsideMap(const Vector& vOrigin)
+{
+	// The table folds the low side back on itself, so it reaches further down than up
+	const auto isInside = [](const float f) { return f > -12288.0f && f < 4096.0f; };
+
+	return !isInside(vOrigin.x) || !isInside(vOrigin.y) || !isInside(vOrigin.z);
+}
+
 bool WaypointLoad(edict_t* pEntity)
 {
 	char filename[512];
@@ -503,6 +512,7 @@ bool WaypointLoad(edict_t* pEntity)
 	short path_index;
 
 	int iConvertFrom = 0;
+	bool bRejectedWaypoints = false;
 
 	num_waypoints = 0;
 
@@ -605,18 +615,18 @@ bool WaypointLoad(edict_t* pEntity)
 						waypoints[i].origin = gbwpt.origin;
 						waypoints[i].flags = ConvertGraveBotFlags(gbwpt.flags);
 
-						const Vector& waypoint_origin = waypoints[i].origin;
+						num_waypoints++; // count rejected ones too, so the rest keep their own paths - [APG]RoboCop[CL]
 
-						if (waypoint_origin.x > 4096.0f || waypoint_origin.y > 4096.0f || waypoint_origin.z > 4096.0f)
+						if (WaypointOutsideMap(waypoints[i].origin))
 						{
 							BotMessage(pEntity, 0, "ERROR!!! Invalid waypoint (id: %d) origin outside map !!!", i);
-							waypoints[i].flags |= W_FL_DELETED;
+							waypoints[i].flags |= W_FL_DELETED | W_FL_UNREACHABLE;
 							waypoints[i].origin = Vector(0, 0, 0);
+							bRejectedWaypoints = true;
 							continue;
 						}
 
 						WaypointLocations.AddWptLocation(i, waypoints[i].origin);
-						num_waypoints++;
 					}
 				}
 				else
@@ -625,13 +635,14 @@ bool WaypointLoad(edict_t* pEntity)
 					{
 						std::fread(&waypoints[i], sizeof waypoints[0], 1, bfp);
 
-						const Vector& waypoint_origin = waypoints[i].origin;
+						num_waypoints++; // count rejected ones too, so the rest keep their own paths - [APG]RoboCop[CL]
 
-						if (waypoint_origin.x > 4096.0f || waypoint_origin.y > 4096.0f || waypoint_origin.z > 4096.0f)
+						if (WaypointOutsideMap(waypoints[i].origin))
 						{
 							BotMessage(pEntity, 0, "ERROR!!! Invalid waypoint (id: %d) origin outside map !!!", i);
-							waypoints[i].flags |= W_FL_DELETED;
+							waypoints[i].flags |= W_FL_DELETED | W_FL_UNREACHABLE;
 							waypoints[i].origin = Vector(0, 0, 0);
+							bRejectedWaypoints = true;
 							continue;
 						}
 
@@ -640,8 +651,6 @@ bool WaypointLoad(edict_t* pEntity)
 						if (iConvertFrom == WPT_CONVERT_FROM_HPBBOT)
 						{
 						}
-
-						num_waypoints++;
 					}
 				}
 
@@ -709,7 +718,8 @@ bool WaypointLoad(edict_t* pEntity)
 
 			BotMessage(nullptr, 0, "Done! Saving To File...");
 
-			if (WaypointVisibility.SaveToFile())
+			// Never write the file back without its rejected waypoints - [APG]RoboCop[CL]
+			if (WaypointVisibility.SaveToFile() && !bRejectedWaypoints)
 				WaypointSave(true);
 		}
 	}

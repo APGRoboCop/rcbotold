@@ -101,6 +101,7 @@ V 1.51-beta14
 * changed: Give bots a fallback name when the profile name is empty
 * changed: Overhaul TS 3.0 weapon handling
 * changed: Fixed waypoint visibility table losing data when saved
+* changed: Fixed waypoint loader dropping waypoints outside the map
 
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
 * TODO: To allow the Onos to be more aggressive and devour humans, Gorges to properly attack structures, and to allow Skulks to pounce attack
