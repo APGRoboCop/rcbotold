@@ -493,6 +493,8 @@ public:
 ///////////////////////
 
 constexpr int g_iMaxVisibilityByte = MAX_WAYPOINTS * MAX_WAYPOINTS / 8;
+// Each waypoint's row is MAX_WAYPOINTS bits wide, however many waypoints the map has - [APG]RoboCop[CL]
+constexpr int g_iVisibilityRowByte = MAX_WAYPOINTS / 8;
 
 class CWaypointVisibilityTable
 {

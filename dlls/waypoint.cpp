@@ -2555,7 +2555,7 @@ bool CWaypointVisibilityTable::SaveToFile() const
 	if (IS_DEDICATED_SERVER())
 		std::printf("saving visibility table file: %s\n", filename);
 
-	const uint32_t dataSize = static_cast<uint32_t>(Ceiling(static_cast<float>(num_waypoints * num_waypoints) / 8));
+	const uint32_t dataSize = static_cast<uint32_t>(num_waypoints * g_iVisibilityRowByte);
 
 	if (RCZ_CompressToFile(filename, m_VisTable, dataSize))
 	{
@@ -2584,7 +2584,7 @@ bool CWaypointVisibilityTable::ReadFromFile() const
 	if (IS_DEDICATED_SERVER())
 		std::printf("loading visibility table file: %s\n", filename);
 
-	const int iDesiredSize = Ceiling(static_cast<float>(num_waypoints * num_waypoints) / 8);
+	const int iDesiredSize = num_waypoints * g_iVisibilityRowByte;
 
 	// clear table
 	std::memset(m_VisTable, 0, g_iMaxVisibilityByte);
