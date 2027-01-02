@@ -64,6 +64,7 @@ V 1.51-beta14
 * added: Fixed crash when using some rcbot util commands from the server console
 * added: Fixed null pointer crashes in kill events, squads and MegaHAL swaps
 * added: Fixed a possible server crash from players with very long model names
+* added: Player width check for auto-path waypoints, based on an idea from Cheeseh's RCBot1New
 
 * changed: Increased the bot's flexibility
 * changed: Avoid using welder in NS Combat
@@ -102,6 +103,7 @@ V 1.51-beta14
 * changed: Overhaul TS 3.0 weapon handling
 * changed: Fixed waypoint visibility table losing data when saved
 * changed: Fixed waypoint loader dropping waypoints outside the map
+* changed: Fixed auto-path linking to deleted waypoints
 
 * TODO: To allow bots in Op4 use Deagle's Laser Sight to improve its accuracy - In Progress
 * TODO: To allow the Onos to be more aggressive and devour humans, Gorges to properly attack structures, and to allow Skulks to pounce attack

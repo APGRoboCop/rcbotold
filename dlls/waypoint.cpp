@@ -1810,8 +1810,8 @@ int WaypointAddOrigin(const Vector& vOrigin, const int iFlags, edict_t* pEntity,
 
 			const WAYPOINT* temp_waypoint = &waypoints[i];
 
-			if (temp_waypoint->flags & W_FL_AIMING)
-				continue;  // skip any aiming waypoints
+			if (temp_waypoint->flags & (W_FL_AIMING | W_FL_DELETED))
+				continue;  // skip any aiming or deleted waypoints
 
 			UTIL_TraceLine(vOrigin, temp_waypoint->origin, ignore_monsters, ignore_glass, nullptr, &tr);
 
