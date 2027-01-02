@@ -8763,8 +8763,9 @@ bool CBot::CanPickup(const edict_t* pPickup) const
 		if (FStrEq(szClassname, "item_longjump"))
 			return !m_bHasLongJump;
 
-		// Powerup spawn marker. Aim for the marker, not the rune: a rune vanishes once taken and
-		// BOT_TASK_PICKUP_ITEM re-checks every frame, so the task would fail mid-approach - [APG]RoboCop[CL]
+		// Powerup spawn marker, wanted while a rune we need rests by it. The marker has to be visible,
+		// the rune doesn't. Turns false once the rune is taken, which ends BOT_TASK_PICKUP_ITEM.
+		// Dropped runes aren't near a marker, so WantsCTFRune() below covers those - [APG]RoboCop[CL]
 		if (FStrEq(szClassname, CTF_POWERUP_SPAWN_CLASSNAME))
 			return CTFRuneAvailableAt(pPickup);
 
