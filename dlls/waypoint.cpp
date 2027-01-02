@@ -1651,6 +1651,74 @@ void WaypointDrawBeam(edict_t* pEntity, const Vector& start, const Vector& end, 
 	MESSAGE_END();
 }
 
+// True if a crouching player can walk from one origin to the other, WaypointReachable() only checks
+// a thin line, which also passes through gaps too narrow for players
+// Idea from IsWalkable() by Cheeseh https://github.com/rcbotCheeseh/RCBot1New/commit/4dfec99200ab4161416b4fd4dbaf3b7c38c1540d
+static bool WaypointPlayerFits(const Vector& vSrc, const Vector& vDest)
+{
+	constexpr float PLAYER_WIDTH = 32.0f;
+	constexpr float STEP_LENGTH = 16.0f;
+	constexpr int MAX_STEPS = 40; // 400 units takes 25, the rest is for sliding round corners
+
+	Vector vPos = vSrc;
+
+	for (int i = 0; i < MAX_STEPS; i++)
+	{
+		TraceResult tr;
+		Vector vMove = vDest - vPos;
+		vMove.z = 0.0f;
+
+		const float fDistance = vMove.Length();
+
+		if (fDistance < PLAYER_WIDTH)
+			return true;
+
+		vMove = vMove * (STEP_LENGTH / fDistance);
+
+		bool bMoved = false;
+		Vector vWall;
+
+		// go straight on, else over a stair, else over a ledge
+		for (const float fHeight : { 0.0f, 18.0f, MAX_JUMP_HEIGHT })
+		{
+			(*g_engfuncs.pfnTraceHull)(vPos, vPos + Vector(0.0f, 0.0f, fHeight), ignore_monsters, head_hull, nullptr, &tr);
+
+			// no room at the first waypoint, so leave it to the thin line
+			if (tr.fStartSolid)
+				return true;
+
+			const Vector vRaised = tr.vecEndPos;
+
+			(*g_engfuncs.pfnTraceHull)(vRaised, vRaised + vMove, ignore_monsters, head_hull, nullptr, &tr);
+
+			if (tr.flFraction >= 1.0f)
+			{
+				vPos = tr.vecEndPos;
+				bMoved = true;
+				break;
+			}
+
+			if (fHeight == 0.0f)
+				vWall = tr.vecPlaneNormal;
+		}
+
+		if (!bMoved)
+		{
+			// slide along the wall
+			vMove = vMove - vWall * DotProduct(vMove, vWall);
+
+			(*g_engfuncs.pfnTraceHull)(vPos, vPos + vMove, ignore_monsters, head_hull, nullptr, &tr);
+			vPos = tr.vecEndPos;
+		}
+
+		// back down to the floor
+		(*g_engfuncs.pfnTraceHull)(vPos, vPos - Vector(0.0f, 0.0f, 4096.0f), ignore_monsters, head_hull, nullptr, &tr);
+		vPos = tr.vecEndPos;
+	}
+
+	return false;
+}
+
 int WaypointAddOrigin(const Vector& vOrigin, const int iFlags, edict_t* pEntity,
 	const bool bDraw, const bool bSound, const bool bAutoSetFlagsForPlayer)
 {
@@ -1751,12 +1819,18 @@ int WaypointAddOrigin(const Vector& vOrigin, const int iFlags, edict_t* pEntity,
 			WaypointVisibility.SetVisibilityFromTo(index, i, bVisible);
 			WaypointVisibility.SetVisibilityFromTo(i, index, bVisible);
 
+			// climbing, flying and swimming don't follow the floor
+			const bool bOnFoot = !((new_waypoint->flags | temp_waypoint->flags) & (W_FL_LADDER | W_FL_FLY | W_FL_WALL_STICK)) &&
+				POINT_CONTENTS(vOrigin) != CONTENTS_WATER && POINT_CONTENTS(temp_waypoint->origin) != CONTENTS_WATER;
+
 			// check if the waypoint is reachable from the new one (one-way)
-			if (WaypointReachable(vOrigin, temp_waypoint->origin))
+			if (WaypointReachable(vOrigin, temp_waypoint->origin) &&
+				(!bOnFoot || WaypointPlayerFits(vOrigin, temp_waypoint->origin)))
 				WaypointAddPath(static_cast<short>(index), static_cast<short>(i));
 
 			// check if the new one is reachable from the waypoint (other way)
-			if (WaypointReachable(temp_waypoint->origin, vOrigin))
+			if (WaypointReachable(temp_waypoint->origin, vOrigin) &&
+				(!bOnFoot || WaypointPlayerFits(temp_waypoint->origin, vOrigin)))
 				WaypointAddPath(static_cast<short>(i), static_cast<short>(index));
 		}
 	}
